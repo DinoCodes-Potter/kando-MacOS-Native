@@ -178,6 +178,28 @@ final class MenuStore: ObservableObject {
         }
     }
 
+    func setScreenAreaCoordinate(_ coordinate: String, value: String) {
+        updateCurrentMenu { menu in
+            var area = menu.conditions?.screenArea ?? KandoScreenArea(
+                xMin: nil, xMax: nil, yMin: nil, yMax: nil
+            )
+            let number = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : Double(value)
+            switch coordinate {
+            case "xMin": area.xMin = number
+            case "xMax": area.xMax = number
+            case "yMin": area.yMin = number
+            case "yMax": area.yMax = number
+            default: return
+            }
+            let app = menu.conditions?.appName
+            let window = menu.conditions?.windowName
+            let hasArea = area.xMin != nil || area.xMax != nil || area.yMin != nil || area.yMax != nil
+            menu.conditions = (!hasArea && app == nil && window == nil)
+                ? nil
+                : KandoMenuConditions(windowName: window, appName: app, screenArea: hasArea ? area : nil)
+        }
+    }
+
     func children(at path: [Int]) -> [KandoMenuItem] {
         guard let root = currentMenu?.root else { return [] }
         var node = root
