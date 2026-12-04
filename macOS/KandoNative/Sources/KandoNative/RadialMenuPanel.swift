@@ -1,9 +1,11 @@
 import AppKit
+import CoreGraphics
 import SwiftUI
 
 @MainActor
 final class RadialMenuPanel: NSPanel {
     private var submenuOffsets: [NSPoint] = []
+    private var openingPointerPosition: NSPoint?
 
     init() {
         let size = NSSize(width: 464, height: 464)
@@ -56,9 +58,12 @@ final class RadialMenuPanel: NSPanel {
         origin.y = min(max(origin.y, visible.minY), max(visible.minY, visible.maxY - height))
 
         resetSubmenus()
+        openingPointerPosition = pointer
         setFrame(NSRect(origin: origin, size: NSSize(width: width, height: height)), display: false)
         orderFrontRegardless()
-        makeKey()
+        if !NativeGeneralSettingsStore.shared.settings.keepInputFocus {
+            makeKey()
+        }
         NativeThemeSoundEngine.shared.play("openMenu")
     }
 
@@ -70,7 +75,7 @@ final class RadialMenuPanel: NSPanel {
             NativeThemeSoundEngine.shared.play("openSubmenu")
             return
         }
-        let radius: CGFloat = 132
+        let radius = CGFloat(NativeGeneralSettingsStore.shared.settings.minParentDistance)
         let radians = (angle - 90) * .pi / 180
         let dx = radius * cos(radians)
         let dy = -radius * sin(radians)
@@ -103,10 +108,37 @@ final class RadialMenuPanel: NSPanel {
     }
 
     override func close() {
-        if isVisible { NativeThemeSoundEngine.shared.play("close") }
+        let wasVisible = isVisible
+        if wasVisible { NativeThemeSoundEngine.shared.play("close") }
         super.close()
+
+        let settings = NativeGeneralSettingsStore.shared.settings
+        if wasVisible, settings.returnPointerToMenuOpeningPosition,
+           let openingPointerPosition {
+            let primaryFrame = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame
+                ?? NSScreen.screens.first?.frame
+                ?? .zero
+            let quartzPoint = CGPoint(
+                x: openingPointerPosition.x - primaryFrame.minX,
+                y: primaryFrame.maxY - openingPointerPosition.y
+            )
+            CGWarpMouseCursorPosition(quartzPoint)
+        }
+        openingPointerPosition = nil
     }
 
-    override var canBecomeKey: Bool { true }
+    override func resignKey() {
+        super.resignKey()
+        let settings = NativeGeneralSettingsStore.shared.settings
+        guard isVisible, settings.hideOnFocusOut, !settings.keepInputFocus else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isVisible, !self.isKeyWindow else { return }
+            self.close()
+        }
+    }
+
+    override var canBecomeKey: Bool {
+        !NativeGeneralSettingsStore.shared.settings.keepInputFocus
+    }
     override var canBecomeMain: Bool { false }
 }
