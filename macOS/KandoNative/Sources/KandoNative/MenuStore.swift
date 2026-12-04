@@ -17,8 +17,22 @@ final class MenuStore: ObservableObject {
 
     private init() {
         let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let directory = support.appendingPathComponent("KandoNative", isDirectory: true)
-        configURL = directory.appendingPathComponent("menus.json")
+        let kandoDirectory = support.appendingPathComponent("kando", isDirectory: true)
+        let nativeDirectory = support.appendingPathComponent("KandoNative", isDirectory: true)
+        let kandoMenus = kandoDirectory.appendingPathComponent("menus.json")
+        let nativeMenus = nativeDirectory.appendingPathComponent("menus.json")
+
+        // Prefer the real Kando v3 configuration so the native port opens the user's
+        // existing menus instead of silently starting with a separate empty profile.
+        // Keep compatibility with earlier experimental native builds as a fallback.
+        if fileManager.fileExists(atPath: kandoMenus.path) {
+            configURL = kandoMenus
+        } else if fileManager.fileExists(atPath: nativeMenus.path) {
+            configURL = nativeMenus
+        } else {
+            configURL = kandoMenus
+        }
+
         document = Self.exampleDocument()
         load()
     }
