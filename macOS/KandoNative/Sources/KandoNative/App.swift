@@ -29,7 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         hotKey.handler = { [weak self] in self?.toggleMenu() }
-        hotKey.register()
+        let configuredShortcut = MenuStore.shared.currentMenu?.shortcut ?? ""
+        hotKey.register(shortcut: configuredShortcut.isEmpty ? "Control+Space" : configuredShortcut)
     }
 
     @objc private func toggleMenu() {
