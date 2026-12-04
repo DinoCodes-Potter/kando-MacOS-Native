@@ -1,0 +1,11 @@
+{
+  "id": "indigo-night",
+  "name": "Indigo Night",
+  "background": "#141625E8",
+  "center": "#252A43F2",
+  "wedge": "#363D6229",
+  "selectedWedge": "#756CFFFF",
+  "separator": "#AAB4FF55",
+  "text": "#F2F3FFFF",
+  "selectedText": "#FFFFFFFF"
+}
