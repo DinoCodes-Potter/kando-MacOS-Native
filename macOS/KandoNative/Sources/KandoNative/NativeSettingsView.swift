@@ -6,6 +6,7 @@ struct NativeSettingsView: View {
     @ObservedObject private var store = MenuStore.shared
     @ObservedObject private var themeEngine = NativeThemeSoundEngine.shared
     @State private var selectedPath: [Int] = []
+    @State private var accessibilityTrusted = MacOSAccessibility.isTrusted()
 
     private var currentChildren: [KandoMenuItem] { store.children(at: selectedPath) }
 
@@ -18,6 +19,7 @@ struct NativeSettingsView: View {
                 menuSection
                 activationSection
                 appearanceSection
+                accessibilitySection
                 itemsSection
                 compatibilitySection
             }
@@ -73,6 +75,19 @@ struct NativeSettingsView: View {
                 set: { store.updateRootName($0) }
             ))
 
+            Toggle("Use fixed menu position", isOn: Binding(
+                get: { store.currentMenu?.useFixedPosition ?? false },
+                set: { value in store.updateCurrentMenu { $0.useFixedPosition = value } }
+            ))
+            Toggle("Anchored submenus", isOn: Binding(
+                get: { store.currentMenu?.anchored ?? false },
+                set: { value in store.updateCurrentMenu { $0.anchored = value } }
+            ))
+            Toggle("Hover mode", isOn: Binding(
+                get: { store.currentMenu?.hoverMode ?? false },
+                set: { value in store.updateCurrentMenu { $0.hoverMode = value } }
+            ))
+
             TextField("Global shortcut", text: Binding(
                 get: { store.currentMenu?.shortcut ?? "" },
                 set: { value in store.updateCurrentMenu { $0.shortcut = value } }
@@ -106,6 +121,22 @@ struct NativeSettingsView: View {
             Text("Conditional menus are matched when their shortcut is pressed. Reading window titles and focusing specific windows requires macOS Accessibility permission.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var accessibilitySection: some View {
+        Section("Accessibility") {
+            if accessibilityTrusted {
+                Label("Accessibility permission granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Button("Request Accessibility permission") {
+                    accessibilityTrusted = MacOSAccessibility.isTrusted(prompt: true)
+                }
+                Text("Required to read active window titles, match window conditions and focus a specific window. macOS may require enabling Kando Native in System Settings → Privacy & Security → Accessibility.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -246,14 +277,20 @@ struct NativeSettingsView: View {
 
         Picker("Action", selection: actionType) {
             Text("Open URL").tag("open-uri")
-            Text("Open file / app").tag("open-file")
+            Text("Open file").tag("open-file")
             Text("Run command").tag("execute-command")
-            Text("Copy text").tag("set-clipboard")
-            Text("Open another menu").tag("open-menu")
-            Text("Simulate hotkey").tag("simulate-hotkey")
+            Text("Execute macro").tag("execute-macro")
             Text("Focus window").tag("focus-window")
-            Text("Send WebSocket message").tag("send-websocket-message")
+            Text("Delay").tag("delay")
+            Text("Inhibit shortcuts").tag("inhibit-shortcuts")
+            Text("Open menu").tag("open-menu")
+            Text("Open settings").tag("open-settings")
+            Text("Copy text").tag("set-clipboard")
             Text("Send TCP message").tag("send-tcp-message")
+            Text("Send WebSocket message").tag("send-websocket-message")
+            Text("Simulate hotkey").tag("simulate-hotkey")
+            Text("Close menu").tag("close-menu")
+            Text("Close submenu").tag("close-submenu")
         }
         .labelsHidden()
 
@@ -304,6 +341,11 @@ struct NativeSettingsView: View {
                 set: { store.setActionNewline(at: path, value: $0) }
             ))
 
+        case "execute-macro":
+            Text("Kando stores macros as an ordered JSON array of keyDown/keyUp events. Importing a Kando menu preserves the event data; a visual macro timeline editor is still pending.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
         default:
             EmptyView()
         }
@@ -314,12 +356,15 @@ struct NativeSettingsView: View {
         case "open-uri": return "URL"
         case "open-file": return "File or application path"
         case "execute-command": return "Shell command"
-        case "set-clipboard": return "Text to copy"
-        case "open-menu": return "Exact configured menu name"
-        case "simulate-hotkey": return "Example: Command+Shift+K"
+        case "execute-macro": return "Macro event data (import existing Kando JSON)"
         case "focus-window": return "Application name"
+        case "delay": return "Delay in seconds"
+        case "open-menu": return "Exact configured menu name"
+        case "set-clipboard": return "Text to copy"
+        case "simulate-hotkey": return "Example: Command+Shift+K"
         case "send-websocket-message": return "WebSocket URL (ws:// or wss://)"
         case "send-tcp-message": return "Host name or address"
+        case "open-settings", "inhibit-shortcuts", "close-menu", "close-submenu": return "No parameter required"
         default: return "Action value"
         }
     }
