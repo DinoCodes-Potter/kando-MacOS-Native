@@ -156,7 +156,7 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
     }
 }
 
-enum KandoWorkflowSlot: String, CaseIterable, Identifiable {
+enum KandoWorkflowSlot: String, CaseIterable, Identifiable, Hashable {
     case selectWorkflow
     case hoverWorkflow
     case openWorkflow
