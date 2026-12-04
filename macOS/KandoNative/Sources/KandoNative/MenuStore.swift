@@ -150,6 +150,26 @@ final class MenuStore: ObservableObject {
         save()
     }
 
+    func updateCurrentMenu(_ update: (inout KandoMenu) -> Void) {
+        guard document.menus.indices.contains(selectedMenuIndex) else { return }
+        update(&document.menus[selectedMenuIndex])
+        save()
+    }
+
+    func setMenuCondition(appName: String? = nil, windowName: String? = nil) {
+        updateCurrentMenu { menu in
+            let current = menu.conditions
+            let app = appName ?? current?.appName
+            let window = windowName ?? current?.windowName
+            let area = current?.screenArea
+            if app == nil && window == nil && area == nil {
+                menu.conditions = nil
+            } else {
+                menu.conditions = KandoMenuConditions(windowName: window, appName: app, screenArea: area)
+            }
+        }
+    }
+
     func children(at path: [Int]) -> [KandoMenuItem] {
         guard let root = currentMenu?.root else { return [] }
         var node = root
