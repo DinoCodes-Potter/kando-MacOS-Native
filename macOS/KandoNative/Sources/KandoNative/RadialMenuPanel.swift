@@ -14,18 +14,41 @@ final class RadialMenuPanel: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         isMovable = false
+        becomesKeyOnlyIfNeeded = false
         contentView = NSHostingView(rootView: RadialMenuView(store: MenuStore.shared) { [weak self] in
             self?.close()
         })
+        setAccessibilityLabel("Kando radial menu")
+        setAccessibilityRole(.window)
     }
 
+    /// Places the menu on the display containing the pointer, or at the configured
+    /// normalized position for a fixed-position menu. NSWindow coordinates are points,
+    /// so AppKit automatically handles each monitor's backing scale factor.
     func show() {
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
         let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else {
+            return
+        }
+
         let visible = screen.visibleFrame
-        let x = min(max(pointer.x - frame.width / 2, visible.minX), visible.maxX - frame.width)
-        let y = min(max(pointer.y - frame.height / 2, visible.minY), visible.maxY - frame.height)
-        setFrameOrigin(NSPoint(x: x, y: y))
+        let menu = MenuStore.shared.currentMenu
+        let width = min(frame.width, visible.width)
+        let height = min(frame.height, visible.height)
+        var origin: NSPoint
+
+        if menu?.useFixedPosition == true, let position = menu?.fixedMenuPosition {
+            let x = visible.minX + visible.width * position.x - width / 2
+            let y = visible.maxY - visible.height * position.y - height / 2
+            origin = NSPoint(x: x, y: y)
+        } else {
+            origin = NSPoint(x: pointer.x - width / 2, y: pointer.y - height / 2)
+        }
+
+        origin.x = min(max(origin.x, visible.minX), max(visible.minX, visible.maxX - width))
+        origin.y = min(max(origin.y, visible.minY), max(visible.minY, visible.maxY - height))
+
+        setFrame(NSRect(origin: origin, size: NSSize(width: width, height: height)), display: false)
         orderFrontRegardless()
     }
 
