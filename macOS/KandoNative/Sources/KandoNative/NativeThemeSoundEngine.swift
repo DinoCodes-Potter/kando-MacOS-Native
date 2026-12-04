@@ -44,16 +44,25 @@ struct NativeMenuTheme: Identifiable {
     var layers: [NativeKandoThemeLayer]?
     var cssFileURL: URL?
 
+    // Native rendering of Kando's bundled default theme. The original default uses
+    // white circular nodes, charcoal borders, a soft pink hover state and a translucent
+    // annular selection overlay on a transparent canvas.
     static let system = NativeMenuTheme(
         id: "system",
-        name: "macOS System",
-        background: "#202124B8",
-        center: "#FFFFFF22",
-        wedge: "#FFFFFF12",
-        selectedWedge: "#0A84FFFF",
-        separator: "#FFFFFF33",
-        text: "#F5F5F7FF",
-        selectedText: "#FFFFFFFF"
+        name: "Default (Kando)",
+        background: "#FFFFFFFF",
+        center: "#FFFFFFFF",
+        wedge: "#00000033",
+        selectedWedge: "#FFFFC8C8",
+        separator: "#6D6D6DFF",
+        text: "#3C3C3CFF",
+        selectedText: "#3C3C3CFF",
+        maxMenuRadius: 160,
+        centerTextWrapWidth: 95,
+        drawChildrenBelow: true,
+        drawCenterText: true,
+        drawSelectionWedges: true,
+        drawWedgeSeparators: false
     )
 }
 
