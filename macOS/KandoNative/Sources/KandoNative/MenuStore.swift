@@ -301,6 +301,20 @@ final class MenuStore: ObservableObject {
         updateItem(at: path) { $0.icon = icon }
     }
 
+    func setItemAngle(at path: [Int], value: String) {
+        updateMenuItem(at: path) { item in
+            item.angle = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : Double(value)
+        }
+    }
+
+    func setWorkflowQuickSelect(at path: [Int], slot: KandoWorkflowSlot, value: String) {
+        updateMenuItem(at: path) { item in
+            var workflow = slot.value(from: item) ?? KandoWorkflow(actions: [])
+            workflow.quickSelectKey = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            slot.set(workflow, on: &item)
+        }
+    }
+
     func addWorkflowAction(at path: [Int]) {
         updateItem(at: path) { item in
             var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
