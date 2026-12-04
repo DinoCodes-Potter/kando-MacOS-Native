@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct NativeGeneralSettingsSections: View {
     @ObservedObject private var store = NativeGeneralSettingsStore.shared
+    @ObservedObject private var loginItem = NativeLoginItemManager.shared
 
     var body: some View {
         interactionSection
@@ -88,6 +89,13 @@ struct NativeGeneralSettingsSections: View {
 
     private var appPreferencesSection: some View {
         Section("Application preferences") {
+            Toggle("Launch Kando Native at login", isOn: Binding(
+                get: { loginItem.isEnabled },
+                set: { loginItem.setEnabled($0) }
+            ))
+            Text(loginItem.statusMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
             TextField("Language (auto or locale identifier)", text: binding(\.locale))
             Toggle("Check for updates", isOn: binding(\.enableVersionCheck))
             Toggle("Enable achievements", isOn: binding(\.enableAchievements))
