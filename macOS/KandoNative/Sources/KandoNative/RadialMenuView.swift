@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 struct RadialMenuView: View {
     @ObservedObject var store: MenuStore
     let onClose: () -> Void
