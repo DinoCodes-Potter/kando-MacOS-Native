@@ -53,7 +53,7 @@ struct NativeMenuTheme: Identifiable {
         background: "#FFFFFFFF",
         center: "#FFFFFFFF",
         wedge: "#00000033",
-        selectedWedge: "#FFFFC8C8",
+        selectedWedge: "#FFC8C8FF",
         separator: "#6D6D6DFF",
         text: "#3C3C3CFF",
         selectedText: "#3C3C3CFF",
