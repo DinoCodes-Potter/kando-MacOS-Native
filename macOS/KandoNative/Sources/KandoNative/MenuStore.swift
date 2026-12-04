@@ -1,14 +1,18 @@
 import AppKit
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 @MainActor
 final class MenuStore: ObservableObject {
     static let shared = MenuStore()
 
     @Published var document: KandoDocument
-    @Published var selectedMenuIndex = 0
+    @Published var selectedMenuIndex = 0 {
+        didSet { onShortcutChange?() }
+    }
     @Published var statusMessage = ""
+    var onShortcutChange: (() -> Void)?
 
     private let fileManager = FileManager.default
     private let configURL: URL
@@ -64,6 +68,7 @@ final class MenuStore: ObservableObject {
             let data = try encoder.encode(document)
             try data.write(to: configURL, options: .atomic)
             statusMessage = "Saved to Application Support."
+            onShortcutChange?()
         } catch {
             statusMessage = "Save failed: \(error.localizedDescription)"
         }
