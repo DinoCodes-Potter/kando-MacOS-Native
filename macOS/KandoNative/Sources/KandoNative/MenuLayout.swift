@@ -111,10 +111,15 @@ enum MenuLayout {
 
         if count == 1 {
             let center = angles[0]
-            if parentAngle == nil {
-                return [MenuWedge(index: 0, center: center, start: center - 180, end: center + 180)]
+            if let parentAngle {
+                var parent = parentAngle
+                while parent >= center { parent -= 360 }
+                let unwrappedCenter = center <= parent ? center + 360 : center
+                let start = (parent + unwrappedCenter) / 2
+                let end = (unwrappedCenter + parent + 360) / 2
+                return [MenuWedge(index: 0, center: center, start: start, end: end)]
             }
-            return [MenuWedge(index: 0, center: center, start: center - 90, end: center + 90)]
+            return [MenuWedge(index: 0, center: center, start: center - 180, end: center + 180)]
         }
 
         return angles.indices.map { index in
@@ -125,16 +130,23 @@ enum MenuLayout {
             while previous >= center { previous -= 360 }
             while next <= center { next += 360 }
 
-            var start = (previous + center) / 2
-            var end = (center + next) / 2
+            var start = previous
+            var end = next
 
             if let parentAngle {
                 var parent = parentAngle
-                while parent < start { parent += 360 }
-                if parent > start && parent < center { start = parent }
-                if parent > center && parent < end { end = parent }
+                while parent <= previous { parent += 360 }
+                while parent > previous + 360 { parent -= 360 }
+                if parent > previous && parent < center {
+                    start = parent
+                } else if parent > center && parent < next {
+                    end = parent
+                }
             }
 
+            // Kando narrows each wedge to half the angular gap around its item center.
+            start = center - (center - start) * 0.5
+            end = center + (end - center) * 0.5
             return MenuWedge(index: index, center: center, start: start, end: end)
         }
     }
