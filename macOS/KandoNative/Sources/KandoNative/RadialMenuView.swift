@@ -122,6 +122,11 @@ struct RadialMenuView: View {
                     .accessibilityElement()
                     .accessibilityLabel(path.isEmpty ? (activeNode?.name ?? "Kando") : "Back")
                     .accessibilityAddTraits(.isButton)
+                    .onHover { hovering in
+                        if hovering {
+                            themeEngine.play(path.isEmpty ? "hoverCenter" : "hoverParent")
+                        }
+                    }
                     .onTapGesture { activateCenter() }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -190,6 +195,7 @@ struct RadialMenuView: View {
             path = []
             hoveredID = nil
             onResetSubmenus()
+            themeEngine.play("openMenu")
         }
     }
 
