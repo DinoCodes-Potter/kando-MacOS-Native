@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 final class RadialMenuPanel: NSPanel {
     init() {
         let size = NSSize(width: 464, height: 464)
@@ -13,15 +14,18 @@ final class RadialMenuPanel: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         isMovable = false
-        contentView = NSHostingView(rootView: RadialMenuView { [weak self] item in
-            ActionExecutor.run(item)
+        contentView = NSHostingView(rootView: RadialMenuView(store: MenuStore.shared) { [weak self] in
             self?.close()
         })
     }
 
     func show() {
-        guard let screen = NSScreen.main else { return }
-        setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - frame.width / 2, y: screen.visibleFrame.midY - frame.height / 2))
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let pointer = NSEvent.mouseLocation
+        let visible = screen.visibleFrame
+        let x = min(max(pointer.x - frame.width / 2, visible.minX), visible.maxX - frame.width)
+        let y = min(max(pointer.y - frame.height / 2, visible.minY), visible.maxY - frame.height)
+        setFrameOrigin(NSPoint(x: x, y: y))
         orderFrontRegardless()
     }
 
