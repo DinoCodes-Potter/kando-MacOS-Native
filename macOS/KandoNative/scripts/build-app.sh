@@ -41,7 +41,16 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
+    <key>LSMultipleInstancesProhibited</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>Kando Native URL Commands</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>kando-native</string></array>
+        </dict>
+    </array>
     <key>NSAppleEventsUsageDescription</key>
     <string>Kando Native uses macOS automation APIs for configured application and window actions.</string>
 </dict>
