@@ -4,11 +4,13 @@ import SwiftUI
 @MainActor
 struct RadialMenuView: View {
     @ObservedObject var store: MenuStore
+    @ObservedObject private var themeEngine = NativeThemeSoundEngine.shared
     let onClose: () -> Void
 
     @State private var path: [Int] = []
     @State private var hoveredID: UUID?
     @State private var dragStart: CGPoint?
+    @FocusState private var hasKeyboardFocus: Bool
 
     private let innerRadius: CGFloat = 57
     private let outerRadius: CGFloat = 207
@@ -37,7 +39,8 @@ struct RadialMenuView: View {
             ZStack {
                 Circle()
                     .fill(.ultraThinMaterial)
-                    .overlay(Circle().stroke(.white.opacity(0.20), lineWidth: 1))
+                    .overlay(Circle().fill(Color(kandoHex: themeEngine.theme.background)))
+                    .overlay(Circle().stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
                     .shadow(color: .black.opacity(0.30), radius: 26, y: 10)
 
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
@@ -60,15 +63,22 @@ struct RadialMenuView: View {
                     )
 
                     shape
-                        .fill(isHovered ? Color.accentColor.opacity(0.92) : Color.primary.opacity(0.075))
-                        .overlay(shape.stroke(.primary.opacity(0.13), lineWidth: 1))
+                        .fill(Color(kandoHex: isHovered ? themeEngine.theme.selectedWedge : themeEngine.theme.wedge))
+                        .overlay(shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
                         .contentShape(shape)
                         .onHover { hovering in
                             withAnimation(.easeOut(duration: 0.10)) {
                                 hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                             }
-                            if hovering { runWorkflow(item.hoverWorkflow) }
+                            if hovering {
+                                themeEngine.play("hover")
+                                runWorkflow(item.hoverWorkflow)
+                            }
                         }
+                        .accessibilityElement()
+                        .accessibilityLabel(item.name)
+                        .accessibilityHint(item.type == .submenu ? "Opens submenu" : "Runs this menu item")
+                        .accessibilityAddTraits(.isButton)
                         .onTapGesture { select(item, index: index) }
 
                     VStack(spacing: 7) {
@@ -79,7 +89,7 @@ struct RadialMenuView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(isHovered ? Color.white : Color.primary)
+                    .foregroundStyle(Color(kandoHex: isHovered ? themeEngine.theme.selectedText : themeEngine.theme.text))
                     .frame(width: 82, height: 58)
                     .position(labelPoint)
                     .allowsHitTesting(false)
@@ -87,7 +97,8 @@ struct RadialMenuView: View {
 
                 Circle()
                     .fill(.ultraThinMaterial)
-                    .overlay(Circle().stroke(.white.opacity(0.23), lineWidth: 1))
+                    .overlay(Circle().fill(Color(kandoHex: themeEngine.theme.center)))
+                    .overlay(Circle().stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
                     .frame(width: innerRadius * 2, height: innerRadius * 2)
                     .overlay {
                         VStack(spacing: 4) {
@@ -97,12 +108,27 @@ struct RadialMenuView: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .lineLimit(1)
                         }
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
                     }
                     .contentShape(Circle())
+                    .accessibilityElement()
+                    .accessibilityLabel(path.isEmpty ? (activeNode?.name ?? "Kando") : "Back")
+                    .accessibilityAddTraits(.isButton)
                     .onTapGesture { activateCenter() }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .focusable()
+            .focused($hasKeyboardFocus)
+            .onAppear { hasKeyboardFocus = true }
+            .onMoveCommand { direction in moveSelection(direction, wedges: wedges) }
+            .onExitCommand {
+                if !path.isEmpty {
+                    path.removeLast()
+                    hoveredID = nil
+                } else {
+                    onClose()
+                }
+            }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .local)
                     .onChanged { value in
@@ -131,6 +157,7 @@ struct RadialMenuView: View {
         .onChange(of: store.selectedMenuIndex) { _ in
             path = []
             hoveredID = nil
+            themeEngine.play("open")
         }
     }
 
@@ -147,7 +174,9 @@ struct RadialMenuView: View {
     }
 
     private func select(_ item: KandoMenuItem, index: Int) {
+        themeEngine.play("select")
         if item.type == .submenu {
+            themeEngine.play("submenu")
             if let workflow = item.openWorkflow { runWorkflow(workflow) }
             path.append(index)
             hoveredID = nil
@@ -163,6 +192,29 @@ struct RadialMenuView: View {
             return
         }
         runWorkflow(activeNode?.activateWorkflow)
+    }
+
+    private func moveSelection(_ direction: MoveCommandDirection, wedges: [MenuWedge]) {
+        guard !items.isEmpty else { return }
+        let directionAngle: Double
+        switch direction {
+        case .up: directionAngle = 270
+        case .right: directionAngle = 0
+        case .down: directionAngle = 90
+        case .left: directionAngle = 180
+        @unknown default: return
+        }
+
+        guard let candidate = wedges.min(by: {
+            angularDistance($0.center, directionAngle) < angularDistance($1.center, directionAngle)
+        }), items.indices.contains(candidate.index) else { return }
+        hoveredID = items[candidate.index].id
+        themeEngine.play("hover")
+    }
+
+    private func angularDistance(_ lhs: Double, _ rhs: Double) -> Double {
+        let difference = abs((lhs - rhs).truncatingRemainder(dividingBy: 360))
+        return min(difference, 360 - difference)
     }
 
     private func runWorkflow(_ workflow: KandoWorkflow?) {
