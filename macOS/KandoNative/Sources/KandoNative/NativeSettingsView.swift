@@ -183,6 +183,10 @@ struct NativeSettingsView: View {
                 }
             }
 
+            if let activeNode = store.itemOrRoot(at: selectedPath) {
+                activeNodeWorkflowEditor(activeNode, at: selectedPath)
+            }
+
             if currentChildren.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "circle.grid.2x2").font(.title2)
@@ -278,6 +282,18 @@ struct NativeSettingsView: View {
             }
         }
         .padding(.vertical, 5)
+    }
+
+    @ViewBuilder
+    private func activeNodeWorkflowEditor(_ item: KandoMenuItem, at path: [Int]) -> some View {
+        let slots = KandoWorkflowSlot.allCases.filter { $0.isAvailable(for: item.type) }
+        VStack(alignment: .leading, spacing: 9) {
+            Text(item.type == .root ? "Root workflows" : "\(item.name) workflows")
+                .font(.headline)
+            ForEach(slots) { slot in
+                workflowEditor(slot, at: path)
+            }
+        }
     }
 
     private func workflowEditor(_ slot: KandoWorkflowSlot, at path: [Int]) -> some View {
