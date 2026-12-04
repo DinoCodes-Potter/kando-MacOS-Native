@@ -32,3 +32,15 @@ jobs:
         run: bash scripts/build-app.sh
       - name: Verify app executable
         run: test -x "macOS/KandoNative/build/Kando Native.app/Contents/MacOS/KandoNative"
+
+      - name: Verify disk image
+        run: test -f "macOS/KandoNative/dist/Kando-Native-arm64.dmg"
+      - name: Upload Apple Silicon app and DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: kando-native-macos-arm64
+          path: |
+            macOS/KandoNative/build/Kando Native.app
+            macOS/KandoNative/dist/Kando-Native-arm64.dmg
+          if-no-files-found: error
+          retention-days: 14
