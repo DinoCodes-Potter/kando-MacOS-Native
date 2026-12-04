@@ -8,7 +8,10 @@ let package = Package(
         .executable(name: "KandoNative", targets: ["KandoNative"])
     ],
     targets: [
-        .executableTarget(name: "KandoNative", path: "Sources/KandoNative"),
+        .executableTarget(
+            name: "KandoNative",
+            path: "Sources/KandoNative"
+        ),
         .testTarget(
             name: "KandoNativeTests",
             dependencies: ["KandoNative"],
