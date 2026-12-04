@@ -24,6 +24,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Show Swift version
         run: swift --version
+      - name: Run native compatibility tests
+        working-directory: macOS/KandoNative
+        run: swift test
       - name: Build and package native app
         working-directory: macOS/KandoNative
         run: bash scripts/build-app.sh
