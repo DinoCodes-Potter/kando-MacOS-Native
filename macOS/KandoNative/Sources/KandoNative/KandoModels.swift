@@ -193,6 +193,23 @@ struct KandoCollection: Codable, Hashable {
     var icon: String
     var iconTheme: String
     var tags: [String]
+
+    init(name: String, icon: String, iconTheme: String, tags: [String] = []) {
+        self.name = name
+        self.icon = icon
+        self.iconTheme = iconTheme
+        self.tags = tags
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, icon, iconTheme, tags }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decode(String.self, forKey: .name)
+        icon = try values.decode(String.self, forKey: .icon)
+        iconTheme = try values.decode(String.self, forKey: .iconTheme)
+        tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
+    }
 }
 
 struct KandoDocument: Codable {
