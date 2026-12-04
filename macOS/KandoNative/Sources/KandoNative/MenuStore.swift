@@ -220,6 +220,79 @@ final class MenuStore: ObservableObject {
         return node
     }
 
+    func itemOrRoot(at path: [Int]) -> KandoMenuItem? {
+        path.isEmpty ? currentMenu?.root : item(at: path)
+    }
+
+    func workflow(at path: [Int], slot: KandoWorkflowSlot) -> KandoWorkflow? {
+        guard let item = itemOrRoot(at: path) else { return nil }
+        return slot.value(from: item)
+    }
+
+    func addWorkflowAction(at path: [Int], slot: KandoWorkflowSlot) {
+        updateMenuItem(at: path) { item in
+            var workflow = slot.value(from: item) ?? KandoWorkflow(actions: [])
+            workflow.actions.append(KandoAction(type: "open-uri"))
+            slot.set(workflow, on: &item)
+        }
+    }
+
+    func removeWorkflowAction(at path: [Int], slot: KandoWorkflowSlot, index: Int) {
+        updateMenuItem(at: path) { item in
+            guard var workflow = slot.value(from: item), workflow.actions.indices.contains(index) else { return }
+            workflow.actions.remove(at: index)
+            slot.set(workflow, on: &item)
+        }
+    }
+
+    func setWorkflowAction(
+        at path: [Int],
+        slot: KandoWorkflowSlot,
+        index: Int,
+        type: String,
+        value: String
+    ) {
+        updateMenuItem(at: path) { item in
+            var workflow = slot.value(from: item) ?? KandoWorkflow(actions: [])
+            if workflow.actions.indices.contains(index) {
+                if workflow.actions[index].type == type {
+                    workflow.actions[index].setPrimaryValue(value)
+                } else {
+                    workflow.actions[index] = KandoAction(type: type, value: value)
+                }
+            } else if index == workflow.actions.count {
+                workflow.actions.append(KandoAction(type: type, value: value))
+            } else {
+                return
+            }
+            slot.set(workflow, on: &item)
+        }
+    }
+
+    func updateWorkflowAction(
+        at path: [Int],
+        slot: KandoWorkflowSlot,
+        index: Int,
+        update: (inout KandoAction) -> Void
+    ) {
+        updateMenuItem(at: path) { item in
+            var workflow = slot.value(from: item) ?? KandoWorkflow(actions: [])
+            guard workflow.actions.indices.contains(index) else { return }
+            update(&workflow.actions[index])
+            slot.set(workflow, on: &item)
+        }
+    }
+
+    private func updateMenuItem(at path: [Int], transform: (inout KandoMenuItem) -> Void) {
+        if path.isEmpty {
+            guard document.menus.indices.contains(selectedMenuIndex) else { return }
+            transform(&document.menus[selectedMenuIndex].root)
+            save()
+        } else {
+            updateItem(at: path, transform: transform)
+        }
+    }
+
     func renameItem(at path: [Int], name: String) {
         updateItem(at: path) { $0.name = name }
     }
