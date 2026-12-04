@@ -235,47 +235,123 @@ struct NativeSettingsView: View {
 
     @ViewBuilder
     private func itemEditor(_ item: KandoMenuItem, at path: [Int]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let current = store.itemOrRoot(at: path) ?? item
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: Self.symbol(for: item.icon))
+                Image(systemName: Self.symbol(for: current.icon))
                     .frame(width: 22)
                     .foregroundStyle(.secondary)
                 TextField("Item name", text: Binding(
-                    get: { store.item(at: path)?.name ?? item.name },
+                    get: { store.itemOrRoot(at: path)?.name ?? current.name },
                     set: { store.renameItem(at: path, name: $0) }
                 ))
-                if item.type == .submenu {
+                if current.type == .submenu {
                     Button("Edit submenu") { selectedPath = path }
                 }
-                Button(role: .destructive) { store.deleteItem(at: path) } label: {
-                    Image(systemName: "trash")
+                if !path.isEmpty {
+                    Button(role: .destructive) { store.deleteItem(at: path) } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Delete item")
                 }
-                .buttonStyle(.borderless)
-                .help("Delete item")
             }
 
             TextField("Icon (SF Symbol name or theme identifier)", text: Binding(
-                get: { store.item(at: path)?.icon ?? item.icon },
+                get: { store.itemOrRoot(at: path)?.icon ?? current.icon },
                 set: { store.setIcon(at: path, icon: $0) }
             ))
             .textFieldStyle(.roundedBorder)
             .font(.caption)
 
-            if item.type == .button {
-                actionEditor(at: path)
+            if current.type != .root {
+                TextField("Fixed angle in degrees (leave blank for automatic layout)", text: Binding(
+                    get: { store.itemOrRoot(at: path)?.angle.map { String($0) } ?? "" },
+                    set: { store.setItemAngle(at: path, value: $0) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .font(.caption)
+            }
+
+            ForEach(KandoWorkflowSlot.allCases.filter { $0.isAvailable(for: current.type) }) { slot in
+                workflowEditor(slot, at: path)
             }
         }
         .padding(.vertical, 5)
     }
 
-    @ViewBuilder
-    private func actionEditor(at path: [Int]) -> some View {
-        let actionType = Binding(
-            get: { store.item(at: path)?.selectWorkflow?.actions.first?.type ?? "open-uri" },
-            set: { store.setAction(at: path, type: $0, value: "") }
-        )
+    private func workflowEditor(_ slot: KandoWorkflowSlot, at path: [Int]) -> some View {
+        let workflow = store.workflow(at: path, slot: slot)
+        let actions = workflow?.actions ?? []
 
-        Picker("Action", selection: actionType) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(slot.title)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button {
+                    store.addWorkflowAction(at: path, slot: slot)
+                } label: {
+                    Label("Add action", systemImage: "plus")
+                        .labelStyle(.iconOnly)
+                }
+                .help("Add an action to this workflow")
+            }
+
+            TextField("Quick-select key (optional)", text: Binding(
+                get: { store.workflow(at: path, slot: slot)?.quickSelectKey ?? "" },
+                set: { store.setWorkflowQuickSelect(at: path, slot: slot, value: $0) }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.caption)
+
+            if actions.isEmpty {
+                Text("No actions configured.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, _ in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("Step \(index + 1)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(role: .destructive) {
+                            store.removeWorkflowAction(at: path, slot: slot, index: index)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Remove this action")
+                    }
+                    actionEditor(at: path, slot: slot, index: index)
+                }
+                .padding(9)
+                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func actionEditor(at path: [Int], slot: KandoWorkflowSlot, index: Int) -> some View {
+        let action = store.workflow(at: path, slot: slot).flatMap { workflow in
+            workflow.actions.indices.contains(index) ? workflow.actions[index] : nil
+        }
+        let type = action?.type ?? "open-uri"
+
+        Picker("Action type", selection: Binding(
+            get: {
+                store.workflow(at: path, slot: slot).flatMap { workflow in
+                    workflow.actions.indices.contains(index) ? workflow.actions[index].type : nil
+                } ?? "open-uri"
+            },
+            set: { store.setWorkflowAction(at: path, slot: slot, index: index, type: $0, value: "") }
+        )) {
             Text("Open URL").tag("open-uri")
             Text("Open file").tag("open-file")
             Text("Run command").tag("execute-command")
@@ -292,71 +368,85 @@ struct NativeSettingsView: View {
             Text("Close menu").tag("close-menu")
             Text("Close submenu").tag("close-submenu")
         }
-        .labelsHidden()
 
-        TextField(actionValuePlaceholder(at: path), text: Binding(
-            get: { store.item(at: path)?.selectWorkflow?.actions.first?.primaryValue ?? "" },
+        TextField(actionValuePlaceholder(for: type), text: Binding(
+            get: { action?.primaryValue ?? "" },
             set: { value in
-                let type = store.item(at: path)?.selectWorkflow?.actions.first?.type ?? "open-uri"
-                store.setAction(at: path, type: type, value: value)
+                store.setWorkflowAction(at: path, slot: slot, index: index, type: type, value: value)
             }
         ))
         .textFieldStyle(.roundedBorder)
 
-        let type = store.item(at: path)?.selectWorkflow?.actions.first?.type ?? "open-uri"
         switch type {
         case "execute-command":
-            Toggle("Detached", isOn: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.detached ?? true },
-                set: { store.setCommandOptions(at: path, detached: $0) }
+            Toggle("Detached process", isOn: Binding(
+                get: { action?.detached ?? true },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.detached = value } }
             ))
             Toggle("Isolated environment", isOn: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.isolated ?? false },
-                set: { store.setCommandOptions(at: path, isolated: $0) }
+                get: { action?.isolated ?? false },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.isolated = value } }
             ))
 
         case "focus-window":
             TextField("Window title or /regular expression/i", text: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.windowName ?? "" },
-                set: { store.setActionWindowName(at: path, value: $0) }
+                get: { action?.windowName ?? "" },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.windowName = value.isEmpty ? nil : value } }
             ))
 
         case "send-websocket-message":
             TextField("Message", text: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.message ?? "" },
-                set: { store.setActionMessage(at: path, value: $0) }
+                get: { action?.message ?? "" },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.message = value } }
             ))
 
         case "send-tcp-message":
             TextField("Port", text: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.port.map { String($0) } ?? "" },
-                set: { store.setActionPort(at: path, value: $0) }
+                get: { action?.port.map { String($0) } ?? "" },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.port = Int(value) } }
             ))
             TextField("Message", text: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.message ?? "" },
-                set: { store.setActionMessage(at: path, value: $0) }
+                get: { action?.message ?? "" },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.message = value } }
             ))
-            Toggle("Append newline", isOn: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.appendNewline ?? false },
-                set: { store.setActionNewline(at: path, value: $0) }
+            Toggle("Append CRLF newline", isOn: Binding(
+                get: { action?.appendNewline ?? false },
+                set: { value in store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.appendNewline = value } }
             ))
 
         case "execute-macro":
-            Text("Kando stores macros as an ordered JSON array of keyDown/keyUp events. Importing a Kando menu preserves the event data; a visual macro timeline editor is still pending.")
+            Text("Macro events are an ordered JSON array of keyDown/keyUp events. Existing imported macros are preserved.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            TextEditor(text: Binding(
+                get: {
+                    guard let data = try? JSONEncoder().encode(action?.macro ?? []),
+                          let json = String(data: data, encoding: .utf8) else { return "[]" }
+                    return json
+                },
+                set: { value in
+                    guard let data = value.data(using: .utf8),
+                          let events = try? JSONDecoder().decode([KandoMacroEvent].self, from: data) else {
+                        store.statusMessage = "Macro JSON must be an array of keyDown/keyUp events."
+                        return
+                    }
+                    store.updateWorkflowAction(at: path, slot: slot, index: index) { $0.macro = events }
+                }
+            ))
+            .font(.system(.caption, design: .monospaced))
+            .frame(minHeight: 70)
 
         default:
             EmptyView()
         }
     }
 
-    private func actionValuePlaceholder(at path: [Int]) -> String {
-        switch store.item(at: path)?.selectWorkflow?.actions.first?.type ?? "open-uri" {
+    private func actionValuePlaceholder(for type: String) -> String {
+        switch type {
         case "open-uri": return "URL"
         case "open-file": return "File or application path"
         case "execute-command": return "Shell command"
-        case "execute-macro": return "Macro event data (import existing Kando JSON)"
+        case "execute-macro": return "Macro event JSON below"
         case "focus-window": return "Application name"
         case "delay": return "Delay in seconds"
         case "open-menu": return "Exact configured menu name"
