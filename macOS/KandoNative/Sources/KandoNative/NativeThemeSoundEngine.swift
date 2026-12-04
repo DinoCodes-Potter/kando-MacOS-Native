@@ -60,16 +60,26 @@ final class NativeThemeSoundEngine: ObservableObject {
 
         availableThemes = [.system] + loadFiles(in: themesDirectory, as: NativeMenuTheme.self)
         availableSoundThemes = loadFiles(in: soundsDirectory, as: NativeSoundTheme.self)
+        let savedTheme = UserDefaults.standard.string(forKey: "KandoNative.menuTheme") ?? "system"
+        theme = availableThemes.first(where: { $0.id == savedTheme }) ?? .system
+        let savedSound = UserDefaults.standard.string(forKey: "KandoNative.soundTheme")
+        soundTheme = availableSoundThemes.first(where: { $0.id == savedSound })
         soundCache.removeAll()
     }
 
     func selectTheme(_ id: String) {
         theme = availableThemes.first(where: { $0.id == id }) ?? .system
+        UserDefaults.standard.set(theme.id, forKey: "KandoNative.menuTheme")
     }
 
     func selectSoundTheme(_ id: String?) {
-        guard let id else { soundTheme = nil; return }
+        guard let id, id != "none" else {
+            soundTheme = nil
+            UserDefaults.standard.removeObject(forKey: "KandoNative.soundTheme")
+            return
+        }
         soundTheme = availableSoundThemes.first(where: { $0.id == id })
+        UserDefaults.standard.set(soundTheme?.id, forKey: "KandoNative.soundTheme")
         soundCache.removeAll()
     }
 
