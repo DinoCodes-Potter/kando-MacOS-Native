@@ -6,6 +6,7 @@ struct RadialMenuView: View {
     @ObservedObject var store: MenuStore
     @ObservedObject private var themeEngine = NativeThemeSoundEngine.shared
     @StateObject private var gamepad = NativeGamepadManager()
+    let isPanelVisible: () -> Bool
     let onClose: () -> Void
 
     @State private var path: [Int] = []
@@ -124,11 +125,12 @@ struct RadialMenuView: View {
                 hasKeyboardFocus = true
                 gamepad.start()
                 gamepad.onDirection = { x, y in
-                    guard hypot(x, y) > 0.25 else { return }
+                    guard isPanelVisible(), hypot(x, y) > 0.25 else { return }
                     let angle = (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
                     moveSelection(toAngle: angle, wedges: wedges)
                 }
                 gamepad.onPrimary = {
+                    guard isPanelVisible() else { return }
                     if let index = items.firstIndex(where: { $0.id == hoveredID }) {
                         select(items[index], index: index)
                     } else {
@@ -136,6 +138,7 @@ struct RadialMenuView: View {
                     }
                 }
                 gamepad.onSecondary = {
+                    guard isPanelVisible() else { return }
                     if !path.isEmpty {
                         path.removeLast()
                         hoveredID = nil
@@ -181,6 +184,7 @@ struct RadialMenuView: View {
         .padding(12)
         .background {
             NativeInputMonitor(
+                isActive: isPanelVisible,
                 onScroll: { delta in handleScroll(delta) },
                 onKeyDown: { key in handleQuickSelect(key) }
             )
