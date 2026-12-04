@@ -190,7 +190,6 @@ struct RadialMenuView: View {
         .onChange(of: store.selectedMenuIndex) { _ in
             path = []
             hoveredID = nil
-            themeEngine.play("open")
         }
     }
 
