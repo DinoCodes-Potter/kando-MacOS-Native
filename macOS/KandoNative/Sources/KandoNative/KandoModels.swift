@@ -57,7 +57,7 @@ struct KandoAction: Codable, Hashable {
         case "focus-window": return appName ?? ""
         case "send-websocket-message": return url ?? ""
         case "send-tcp-message": return host ?? ""
-        case "delay": return duration.map(String.init) ?? ""
+        case "delay": return duration.map { String($0) } ?? ""
         default: return ""
         }
     }
