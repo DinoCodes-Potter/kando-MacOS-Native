@@ -162,6 +162,17 @@ struct NativeSettingsView: View {
             }
 
             HStack {
+                Text("Sound volume")
+                Slider(value: Binding(
+                    get: { themeEngine.soundVolume },
+                    set: { themeEngine.setSoundVolume($0) }
+                ), in: 0...1)
+                Text("\(Int(themeEngine.soundVolume * 100))%")
+                    .monospacedDigit()
+                    .frame(width: 42, alignment: .trailing)
+            }
+
+            HStack {
                 Button("Reload themes") { themeEngine.reload() }
                 Spacer()
                 Text("Themes live in Application Support/KandoNative.")
@@ -169,7 +180,7 @@ struct NativeSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("Native theme JSON files: ~/Library/Application Support/KandoNative/themes. Sound theme JSON and audio files: ~/Library/Application Support/KandoNative/sound-themes. This does not yet render arbitrary upstream Kando CSS themes.")
+            Text("Kando menu theme folders (theme.json5 + theme.css): ~/Library/Application Support/KandoNative/menu-themes/<theme-id>/. Kando sound themes (theme.json5 + audio files): ~/Library/Application Support/KandoNative/sound-themes/<theme-id>/. Native palette JSON files remain supported in the themes folder. Kando CSS and layered HTML theme effects are not fully translated to SwiftUI yet.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
