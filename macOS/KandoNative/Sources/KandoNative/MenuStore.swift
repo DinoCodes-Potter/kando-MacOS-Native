@@ -1,0 +1,241 @@
+import AppKit
+import Combine
+import Foundation
+
+@MainActor
+final class MenuStore: ObservableObject {
+    static let shared = MenuStore()
+
+    @Published var document: KandoDocument
+    @Published var selectedMenuIndex = 0
+    @Published var statusMessage = ""
+
+    private let fileManager = FileManager.default
+    private let configURL: URL
+
+    private init() {
+        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let directory = support.appendingPathComponent("KandoNative", isDirectory: true)
+        configURL = directory.appendingPathComponent("menus.json")
+        document = Self.exampleDocument()
+        load()
+    }
+
+    var currentMenu: KandoMenu? {
+        guard document.menus.indices.contains(selectedMenuIndex) else { return nil }
+        return document.menus[selectedMenuIndex]
+    }
+
+    private static func exampleDocument() -> KandoDocument {
+        let children = [
+            KandoMenuItem(type: .button, name: "Browser", icon: "globe", selectWorkflow: .init(actions: [.init(type: "open-uri", value: "https://www.google.com")])),
+            KandoMenuItem(type: .button, name: "Finder", icon: "folder", selectWorkflow: .init(actions: [.init(type: "open-file", value: "/System/Library/CoreServices/Finder.app")])),
+            KandoMenuItem(type: .button, name: "Terminal", icon: "terminal", selectWorkflow: .init(actions: [.init(type: "open-file", value: "/System/Applications/Utilities/Terminal.app")])),
+            KandoMenuItem(type: .button, name: "Music", icon: "music.note", selectWorkflow: .init(actions: [.init(type: "open-file", value: "/System/Applications/Music.app")])),
+            KandoMenuItem(type: .submenu, name: "More", icon: "ellipsis", children: [
+                KandoMenuItem(type: .button, name: "System Settings", icon: "gearshape", selectWorkflow: .init(actions: [.init(type: "open-file", value: "/System/Applications/System Settings.app")])),
+                KandoMenuItem(type: .button, name: "Copy greeting", icon: "doc.on.doc", selectWorkflow: .init(actions: [.init(type: "set-clipboard", value: "Hello from Kando Native")])),
+                KandoMenuItem(type: .button, name: "Open project site", icon: "link", selectWorkflow: .init(actions: [.init(type: "open-uri", value: "https://kando.menu")]))
+            ]),
+            KandoMenuItem(type: .button, name: "Mail", icon: "envelope", selectWorkflow: .init(actions: [.init(type: "open-file", value: "/System/Applications/Mail.app")]))
+        ]
+        let root = KandoMenuItem(type: .root, name: "Kando", icon: "circle.grid.3x3.fill", children: children)
+        return KandoDocument(menus: [KandoMenu(root: root, shortcut: "Control+Space")])
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: configURL) else { return }
+        do {
+            let decoder = JSONDecoder()
+            if let document = try? decoder.decode(KandoDocument.self, from: data), !document.menus.isEmpty {
+                self.document = document
+            } else if let exported = try? decoder.decode(KandoExport.self, from: data) {
+                self.document = KandoDocument(menus: [exported.menu])
+            }
+            selectedMenuIndex = min(selectedMenuIndex, max(0, document.menus.count - 1))
+        }
+    }
+
+    func save() {
+        do {
+            try fileManager.createDirectory(at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(document)
+            try data.write(to: configURL, options: .atomic)
+            statusMessage = "Saved to Application Support."
+        } catch {
+            statusMessage = "Save failed: \(error.localizedDescription)"
+        }
+    }
+
+    func importKandoFile(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let decoder = JSONDecoder()
+            if let document = try? decoder.decode(KandoDocument.self, from: data), !document.menus.isEmpty {
+                self.document = document
+            } else if let exported = try? decoder.decode(KandoExport.self, from: data) {
+                self.document = KandoDocument(menus: [exported.menu])
+            } else {
+                throw NSError(domain: "KandoNative", code: 1, userInfo: [NSLocalizedDescriptionKey: "This file is not a recognized Kando menu export or settings file."])
+            }
+            selectedMenuIndex = 0
+            save()
+            statusMessage = "Imported Kando menu data."
+        } catch {
+            statusMessage = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    func exportSelectedMenu() {
+        guard let menu = currentMenu else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Kando-Menu.json"
+        panel.title = "Export Kando Menu"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try JSONEncoder.pretty.encode(KandoExport(menu: menu))
+            try data.write(to: url, options: .atomic)
+            statusMessage = "Exported Kando-compatible menu."
+        } catch {
+            statusMessage = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    func importMenu() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.title = "Import Kando Menu"
+        if panel.runModal() == .OK, let url = panel.url { importKandoFile(url) }
+    }
+
+    func updateRootName(_ name: String) {
+        guard document.menus.indices.contains(selectedMenuIndex) else { return }
+        document.menus[selectedMenuIndex].root.name = name
+        save()
+    }
+
+    func children(at path: [Int]) -> [KandoMenuItem] {
+        guard let root = currentMenu?.root else { return [] }
+        var node = root
+        for index in path {
+            guard let children = node.children, children.indices.contains(index) else { return [] }
+            node = children[index]
+        }
+        return node.children ?? []
+    }
+
+    func item(at path: [Int]) -> KandoMenuItem? {
+        guard !path.isEmpty, let root = currentMenu?.root else { return nil }
+        var node = root
+        for index in path {
+            guard let children = node.children, children.indices.contains(index) else { return nil }
+            node = children[index]
+        }
+        return node
+    }
+
+    func renameItem(at path: [Int], name: String) {
+        updateItem(at: path) { $0.name = name }
+    }
+
+    func setIcon(at path: [Int], icon: String) {
+        updateItem(at: path) { $0.icon = icon }
+    }
+
+    func setAction(at path: [Int], type: String, value: String) {
+        updateItem(at: path) { item in
+            var action = item.selectWorkflow?.actions.first ?? KandoAction(type: type)
+            action = KandoAction(type: type, value: value)
+            item.selectWorkflow = KandoWorkflow(actions: [action])
+        }
+    }
+
+    func addItem(to path: [Int], submenu: Bool) {
+        let item: KandoMenuItem
+        if submenu {
+            item = KandoMenuItem(type: .submenu, name: "New Submenu", icon: "folder", children: [])
+        } else {
+            item = KandoMenuItem(type: .button, name: "New Item", icon: "app", selectWorkflow: .init(actions: [.init(type: "open-uri", value: "https://")]))
+        }
+        updateChildren(of: path) { $0.append(item) }
+    }
+
+    func deleteItem(at path: [Int]) {
+        guard let index = path.last else { return }
+        updateChildren(of: Array(path.dropLast())) { children in
+            if children.indices.contains(index) { children.remove(at: index) }
+        }
+    }
+
+    func addMenu() {
+        let root = KandoMenuItem(type: .root, name: "New Menu", icon: "circle.grid.3x3.fill", children: [])
+        document.menus.append(KandoMenu(root: root))
+        selectedMenuIndex = document.menus.count - 1
+        save()
+    }
+
+    private func updateItem(at path: [Int], transform: (inout KandoMenuItem) -> Void) {
+        guard let index = path.first, document.menus.indices.contains(selectedMenuIndex) else { return }
+        func mutate(_ item: inout KandoMenuItem, remaining: ArraySlice<Int>) {
+            guard let next = remaining.first else { transform(&item); return }
+            guard var children = item.children, children.indices.contains(next) else { return }
+            mutate(&children[next], remaining: remaining.dropFirst())
+            item.children = children
+        }
+        var root = document.menus[selectedMenuIndex].root
+        var children = root.children ?? []
+        guard children.indices.contains(index) else { return }
+        mutate(&children[index], remaining: path.dropFirst())
+        root.children = children
+        document.menus[selectedMenuIndex].root = root
+        save()
+    }
+
+    private func updateChildren(of path: [Int], transform: (inout [KandoMenuItem]) -> Void) {
+        guard document.menus.indices.contains(selectedMenuIndex) else { return }
+        if path.isEmpty {
+            var root = document.menus[selectedMenuIndex].root
+            var children = root.children ?? []
+            transform(&children)
+            root.children = children
+            document.menus[selectedMenuIndex].root = root
+        } else {
+            updateItemWithoutSaving(at: path) { item in
+                var children = item.children ?? []
+                transform(&children)
+                item.children = children
+            }
+        }
+        save()
+    }
+
+    private func updateItemWithoutSaving(at path: [Int], transform: (inout KandoMenuItem) -> Void) {
+        guard let first = path.first, document.menus.indices.contains(selectedMenuIndex) else { return }
+        func mutate(_ item: inout KandoMenuItem, remaining: ArraySlice<Int>) {
+            guard let next = remaining.first else { transform(&item); return }
+            guard var children = item.children, children.indices.contains(next) else { return }
+            mutate(&children[next], remaining: remaining.dropFirst())
+            item.children = children
+        }
+        var root = document.menus[selectedMenuIndex].root
+        var children = root.children ?? []
+        guard children.indices.contains(first) else { return }
+        mutate(&children[first], remaining: path.dropFirst())
+        root.children = children
+        document.menus[selectedMenuIndex].root = root
+    }
+}
+
+private extension JSONEncoder {
+    static var pretty: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+}
