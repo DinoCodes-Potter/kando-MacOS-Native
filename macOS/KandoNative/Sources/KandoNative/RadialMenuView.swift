@@ -5,6 +5,7 @@ import SwiftUI
 struct RadialMenuView: View {
     @ObservedObject var store: MenuStore
     @ObservedObject private var themeEngine = NativeThemeSoundEngine.shared
+    @ObservedObject private var generalStore = NativeGeneralSettingsStore.shared
     @StateObject private var gamepad = NativeGamepadManager()
     let isPanelVisible: () -> Bool
     let onClose: () -> Void
@@ -17,8 +18,13 @@ struct RadialMenuView: View {
     @State private var dragStart: CGPoint?
     @FocusState private var hasKeyboardFocus: Bool
 
-    private let innerRadius: CGFloat = 57
-    private let outerRadius: CGFloat = 207
+    private var innerRadius: CGFloat {
+        max(12, CGFloat(generalStore.settings.centerDeadZone))
+    }
+    private var outerRadius: CGFloat {
+        let configured = generalStore.settings.maxSelectionRadius
+        return configured > 0 ? min(207, max(innerRadius + 12, CGFloat(configured))) : 207
+    }
 
     private var activeNode: KandoMenuItem? {
         path.isEmpty ? store.currentMenu?.root : store.item(at: path)
@@ -76,9 +82,12 @@ struct RadialMenuView: View {
                                 hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                             }
                             if hovering {
-                                themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
+                                if generalStore.settings.enablePointerReactiveEffects {
+            themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
+        }
                                 runWorkflow(item.hoverWorkflow)
-                                if store.currentMenu?.hoverMode == true {
+                                if store.currentMenu?.hoverMode == true &&
+                                    !generalStore.settings.hoverModeNeedsConfirmation {
                                     select(item, index: index)
                                 }
                             }
@@ -141,7 +150,7 @@ struct RadialMenuView: View {
                     moveSelection(toAngle: angle, wedges: wedges)
                 }
                 gamepad.onPrimary = {
-                    guard isPanelVisible() else { return }
+                    guard generalStore.settings.enableGamepad, isPanelVisible() else { return }
                     if let index = items.firstIndex(where: { $0.id == hoveredID }) {
                         select(items[index], index: index)
                     } else {
@@ -149,18 +158,25 @@ struct RadialMenuView: View {
                     }
                 }
                 gamepad.onSecondary = {
-                    guard isPanelVisible() else { return }
+                    guard generalStore.settings.enableGamepad, isPanelVisible() else { return }
                     goBack()
                 }
             }
             .onDisappear { gamepad.stop() }
+            .onChange(of: generalStore.settings.enableGamepad) { enabled in
+                if enabled { gamepad.start() } else { gamepad.stop() }
+            }
+            .onChange(of: generalStore.settings.keepInputFocus) { keepFocus in
+                hasKeyboardFocus = !keepFocus
+            }
             .onMoveCommand { direction in moveSelection(direction, wedges: wedges) }
             .onExitCommand {
                 goBack()
             }
             .simultaneousGesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .local)
+                DragGesture(minimumDistance: max(1, generalStore.settings.dragThreshold), coordinateSpace: .local)
                     .onChanged { value in
+                        guard generalStore.settings.enableMarkingMode else { return }
                         if dragStart == nil { dragStart = value.startLocation }
                         guard let start = dragStart,
                               hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
@@ -172,6 +188,7 @@ struct RadialMenuView: View {
                     }
                     .onEnded { value in
                         defer { dragStart = nil }
+                        guard generalStore.settings.enableMarkingMode else { return }
                         guard let start = dragStart,
                               hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
                               let index = itemIndex(at: value.location, center: center, wedges: wedges),
@@ -190,7 +207,10 @@ struct RadialMenuView: View {
             )
             .frame(width: 0, height: 0)
         }
-        .animation(.spring(response: 0.22, dampingFraction: 0.84), value: path)
+        .animation(
+            generalStore.settings.enableMenuAnimations ? .spring(response: 0.22, dampingFraction: 0.84) : nil,
+            value: path
+        )
         .onChange(of: store.selectedMenuIndex) { _ in
             path = []
             hoveredID = nil
@@ -204,6 +224,8 @@ struct RadialMenuView: View {
         let dy = point.y - center.y
         let distance = hypot(dx, dy)
         guard distance >= innerRadius, distance <= outerRadius else { return nil }
+        let maximumSelection = generalStore.settings.maxSelectionRadius
+        if maximumSelection > 0, distance > maximumSelection { return nil }
 
         // Convert screen coordinates back into Kando's convention: 0° at the top.
         let screenAngle = atan2(dy, dx) * 180 / .pi
