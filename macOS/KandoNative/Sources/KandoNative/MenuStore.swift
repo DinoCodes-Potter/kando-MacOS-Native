@@ -228,72 +228,102 @@ final class MenuStore: ObservableObject {
         updateItem(at: path) { $0.icon = icon }
     }
 
-    func setAction(at path: [Int], type: String, value: String) {
+    func addWorkflowAction(at path: [Int]) {
         updateItem(at: path) { item in
             var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
-            if workflow.actions.isEmpty {
-                workflow.actions = [KandoAction(type: type, value: value)]
-            } else if workflow.actions[0].type == type {
-                workflow.actions[0].setPrimaryValue(value)
-            } else {
-                workflow.actions[0] = KandoAction(type: type, value: value)
+            workflow.actions.append(KandoAction(type: "open-uri"))
+            item.selectWorkflow = workflow
+        }
+    }
+
+    func removeWorkflowAction(at path: [Int], index: Int) {
+        updateItem(at: path) { item in
+            guard var workflow = item.selectWorkflow,
+                  workflow.actions.indices.contains(index) else { return }
+            workflow.actions.remove(at: index)
+            item.selectWorkflow = workflow
+        }
+    }
+
+    func setAction(at path: [Int], type: String, value: String, index: Int = 0) {
+        updateItem(at: path) { item in
+            var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
+            if workflow.actions.indices.contains(index) {
+                if workflow.actions[index].type == type {
+                    workflow.actions[index].setPrimaryValue(value)
+                } else {
+                    workflow.actions[index] = KandoAction(type: type, value: value)
+                }
+            } else if index == workflow.actions.count {
+                workflow.actions.append(KandoAction(type: type, value: value))
             }
             item.selectWorkflow = workflow
         }
     }
 
-    func updateSelectAction(at path: [Int], update: (inout KandoAction) -> Void) {
+    func updateSelectAction(
+        at path: [Int],
+        index: Int = 0,
+        update: (inout KandoAction) -> Void
+    ) {
         updateItem(at: path) { item in
             var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
-            var action = workflow.actions.first ?? KandoAction(type: "open-uri")
+            var action = workflow.actions.indices.contains(index)
+                ? workflow.actions[index]
+                : KandoAction(type: "open-uri")
             update(&action)
-            if workflow.actions.isEmpty {
-                workflow.actions = [action]
-            } else {
-                workflow.actions[0] = action
+            if workflow.actions.indices.contains(index) {
+                workflow.actions[index] = action
+            } else if index == workflow.actions.count {
+                workflow.actions.append(action)
             }
             item.selectWorkflow = workflow
         }
     }
 
-    func setActionMessage(at path: [Int], value: String) {
-        updateSelectAction(at: path) { action in action.message = value }
+    func setActionMessage(at path: [Int], value: String, index: Int = 0) {
+        updateSelectAction(at: path, index: index) { action in action.message = value }
     }
-    func setActionAppName(at path: [Int], value: String) {
-        updateSelectAction(at: path) { action in
+
+    func setActionAppName(at path: [Int], value: String, index: Int = 0) {
+        updateSelectAction(at: path, index: index) { action in
             action.appName = value.isEmpty ? nil : value
         }
     }
 
-    func setActionWindowName(at path: [Int], value: String) {
-        updateSelectAction(at: path) { action in
+    func setActionWindowName(at path: [Int], value: String, index: Int = 0) {
+        updateSelectAction(at: path, index: index) { action in
             action.windowName = value.isEmpty ? nil : value
         }
     }
 
-
-    func setActionPort(at path: [Int], value: String) {
-        updateSelectAction(at: path) { action in action.port = Int(value) }
+    func setActionPort(at path: [Int], value: String, index: Int = 0) {
+        updateSelectAction(at: path, index: index) { action in action.port = Int(value) }
     }
 
-    func setActionNewline(at path: [Int], value: Bool) {
-        updateSelectAction(at: path) { action in action.appendNewline = value }
+    func setActionNewline(at path: [Int], value: Bool, index: Int = 0) {
+        updateSelectAction(at: path, index: index) { action in action.appendNewline = value }
     }
 
-    func setCommandOptions(at path: [Int], detached: Bool? = nil, isolated: Bool? = nil) {
-        updateSelectAction(at: path) { action in
+    func setCommandOptions(
+        at path: [Int],
+        index: Int = 0,
+        detached: Bool? = nil,
+        isolated: Bool? = nil
+    ) {
+        updateSelectAction(at: path, index: index) { action in
             if let detached { action.detached = detached }
             if let isolated { action.isolated = isolated }
         }
     }
 
-    func setMacroJSON(at path: [Int], value: String) {
+    func setMacroJSON(at path: [Int], value: String, index: Int = 0) {
         guard let data = value.data(using: .utf8),
               let events = try? JSONDecoder().decode([KandoMacroEvent].self, from: data) else {
             statusMessage = "Macro must be a JSON array of { type, key, delay? } events."
             return
         }
-        updateSelectAction(at: path) { action in action.macro = events }
+        updateSelectAction(at: path, index: index) { action in action.macro = events }
     }
 
     func addItem(to path: [Int], submenu: Bool) {
