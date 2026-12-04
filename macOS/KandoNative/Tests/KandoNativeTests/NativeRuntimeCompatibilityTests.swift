@@ -81,6 +81,60 @@ final class NativeRuntimeCompatibilityTests: XCTestCase {
         XCTAssertEqual(roundTripped.scrollDownWorkflow?.actions.first?.type, "close-submenu")
     }
 
+    func testUpstreamKandoMenuThemeJSON5DescriptorLoads() throws {
+        let json5 = """
+        // top comment
+        {
+          name: 'Default',
+          author: 'Kando',
+          themeVersion: '1.0',
+          engineVersion: 1,
+          drawSelectionWedges: true,
+          colors: {
+            'background-color': 'rgb(255, 255, 255)',
+            'hover-color': 'rgba(255, 200, 200, 0.8)',
+          },
+          layers: [
+            { class: 'quick-key', content: 'quick-select-key' },
+            { class: 'icon-layer', content: 'icon' },
+          ],
+        }
+        """
+        let descriptor = try NativeJSON5.decode(
+            NativeKandoMenuThemeDescription.self,
+            from: Data(json5.utf8)
+        )
+
+        XCTAssertEqual(descriptor.name, "Default")
+        XCTAssertEqual(descriptor.engineVersion, 1)
+        XCTAssertEqual(descriptor.colors?["background-color"], "rgb(255, 255, 255)")
+        XCTAssertEqual(descriptor.layers?.map(\.class), ["quick-key", "icon-layer"])
+    }
+
+    func testUpstreamSoundThemeSupportsKandoEffectObjectsAndNativeStringAliases() throws {
+        struct SoundManifest: Decodable {
+            var name: String
+            var sounds: [String: NativeSoundEffect]
+        }
+
+        let json5 = """
+        {
+          name: 'Simple Clicks',
+          sounds: {
+            openMenu: { file: 'select.wav', volume: 0.3 },
+            hoverButton: { file: 'hover.wav', minPitch: 0.9, maxPitch: 1.0 },
+            closeMenu: 'final.wav',
+          },
+        }
+        """
+        let manifest = try NativeJSON5.decode(SoundManifest.self, from: Data(json5.utf8))
+        XCTAssertEqual(manifest.name, "Simple Clicks")
+        XCTAssertEqual(manifest.sounds["openMenu"]?.file, "select.wav")
+        XCTAssertEqual(manifest.sounds["openMenu"]?.volume, 0.3)
+        XCTAssertEqual(manifest.sounds["hoverButton"]?.minPitch, 0.9)
+        XCTAssertEqual(manifest.sounds["closeMenu"]?.file, "final.wav")
+    }
+
     func testAllUpstreamWorkflowActionTypesDecode() throws {
         let json = """
         [
