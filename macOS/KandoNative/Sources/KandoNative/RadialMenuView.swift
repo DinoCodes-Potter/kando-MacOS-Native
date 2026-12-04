@@ -8,6 +8,9 @@ struct RadialMenuView: View {
     @StateObject private var gamepad = NativeGamepadManager()
     let isPanelVisible: () -> Bool
     let onClose: () -> Void
+    let onOpenSubmenu: (Double) -> Void
+    let onCloseSubmenu: () -> Void
+    let onResetSubmenus: () -> Void
 
     @State private var path: [Int] = []
     @State private var hoveredID: UUID?
@@ -73,8 +76,11 @@ struct RadialMenuView: View {
                                 hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                             }
                             if hovering {
-                                themeEngine.play("hover")
+                                themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
                                 runWorkflow(item.hoverWorkflow)
+                                if store.currentMenu?.hoverMode == true {
+                                    select(item, index: index)
+                                }
                             }
                         }
                         .accessibilityElement()
@@ -139,24 +145,13 @@ struct RadialMenuView: View {
                 }
                 gamepad.onSecondary = {
                     guard isPanelVisible() else { return }
-                    if !path.isEmpty {
-                        path.removeLast()
-                        hoveredID = nil
-                    } else {
-                        onClose()
-                    }
+                    goBack()
                 }
             }
             .onDisappear { gamepad.stop() }
             .onMoveCommand { direction in moveSelection(direction, wedges: wedges) }
             .onExitCommand {
-                if !path.isEmpty {
-                    path.removeLast()
-                    hoveredID = nil
-                    themeEngine.play("back")
-                } else {
-                    onClose()
-                }
+                goBack()
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .local)
@@ -194,6 +189,7 @@ struct RadialMenuView: View {
         .onChange(of: store.selectedMenuIndex) { _ in
             path = []
             hoveredID = nil
+            onResetSubmenus()
         }
     }
 
@@ -210,31 +206,46 @@ struct RadialMenuView: View {
     }
 
     private func select(_ item: KandoMenuItem, index: Int) {
-        themeEngine.play("select")
         if item.type == .submenu {
-            themeEngine.play("submenu")
+            let angles = MenuLayout.itemAngles(for: items, parentAngle: parentAngle)
+            let wedges = MenuLayout.wedges(for: angles, parentAngle: parentAngle)
+            let angle = wedges.indices.contains(index) ? wedges[index].center : angles[index]
+            onOpenSubmenu(angle)
             if let workflow = item.openWorkflow { runWorkflow(workflow) }
             path.append(index)
             hoveredID = nil
             return
         }
+        themeEngine.play("selectButton")
         runWorkflow(item.selectWorkflow)
     }
 
     private func activateCenter() {
         if !path.isEmpty {
-            path.removeLast()
-            hoveredID = nil
-            themeEngine.play("back")
+            goBack()
             return
         }
+        themeEngine.play("activateMenu")
         runWorkflow(activeNode?.activateWorkflow)
+    }
+
+    private func goBack() {
+        guard !path.isEmpty else {
+            onClose()
+            return
+        }
+        path.removeLast()
+        hoveredID = nil
+        onCloseSubmenu()
     }
 
     private func handleQuickSelect(_ key: String) {
         let normalized = key.lowercased()
-        guard let index = items.firstIndex(where: {
-            $0.selectWorkflow?.quickSelectKey?.lowercased() == normalized
+        guard let index = items.firstIndex(where: { item in
+            let shortcut = item.type == .submenu
+                ? item.openWorkflow?.quickSelectKey
+                : item.selectWorkflow?.quickSelectKey
+            return shortcut?.lowercased() == normalized
         }) else { return }
         select(items[index], index: index)
     }
@@ -248,6 +259,7 @@ struct RadialMenuView: View {
         } else {
             workflow = isUp ? activeNode?.scrollUpWorkflow : activeNode?.scrollDownWorkflow
         }
+        themeEngine.play(isUp ? "scrollUp" : "scrollDown")
         runWorkflow(workflow)
     }
 
@@ -269,8 +281,10 @@ struct RadialMenuView: View {
                   angularDistance($0.center, angle) < angularDistance($1.center, angle)
               }),
               items.indices.contains(candidate.index) else { return }
-        hoveredID = items[candidate.index].id
-        themeEngine.play("hover")
+        let item = items[candidate.index]
+        guard hoveredID != item.id else { return }
+        hoveredID = item.id
+        themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
     }
 
     private func angularDistance(_ lhs: Double, _ rhs: Double) -> Double {
@@ -287,6 +301,7 @@ struct RadialMenuView: View {
                 if !path.isEmpty {
                     path.removeLast()
                     hoveredID = nil
+                    onCloseSubmenu()
                 }
             }
         )
