@@ -9,8 +9,9 @@ struct MenuWedge: Identifiable {
     var id: Int { index }
 
     func contains(_ inputAngle: Double) -> Bool {
-        var angle = inputAngle
+        var angle = inputAngle.truncatingRemainder(dividingBy: 360)
         while angle < start { angle += 360 }
+        while angle > end { angle -= 360 }
         return angle >= start && angle <= end
     }
 }
