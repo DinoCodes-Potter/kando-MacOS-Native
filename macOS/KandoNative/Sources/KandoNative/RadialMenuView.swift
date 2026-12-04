@@ -207,7 +207,8 @@ struct RadialMenuView: View {
             NativeInputMonitor(
                 isActive: isPanelVisible,
                 onScroll: { delta in handleScroll(delta) },
-                onKeyDown: { key in handleQuickSelect(key) }
+                onKeyDown: { key in handleQuickSelect(key) },
+                onMouseButton: { button in handleMouseButton(button) }
             )
             .frame(width: 0, height: 0)
         }
@@ -293,6 +294,32 @@ struct RadialMenuView: View {
         }
         themeEngine.play(isUp ? "scrollUp" : "scrollDown")
         runWorkflow(workflow)
+    }
+
+    private func handleMouseButton(_ button: Int) {
+        let behaviour: String
+        switch button {
+        case 1: behaviour = generalStore.settings.rightMouseButtonBehavior
+        case 2: behaviour = generalStore.settings.middleMouseButtonBehavior
+        default: return
+        }
+
+        switch behaviour {
+        case "nothing":
+            return
+        case "close":
+            onClose()
+        case "select-parent":
+            goBack()
+        case "select":
+            if let hoveredID, let index = items.firstIndex(where: { $0.id == hoveredID }) {
+                select(items[index], index: index)
+            } else {
+                activateCenter()
+            }
+        default:
+            return
+        }
     }
 
     private func moveSelection(_ direction: MoveCommandDirection, wedges: [MenuWedge]) {
