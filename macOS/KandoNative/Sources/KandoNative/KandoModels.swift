@@ -156,6 +156,62 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
     }
 }
 
+enum KandoWorkflowSlot: String, CaseIterable, Identifiable {
+    case selectWorkflow
+    case hoverWorkflow
+    case openWorkflow
+    case activateWorkflow
+    case scrollUpWorkflow
+    case scrollDownWorkflow
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .selectWorkflow: return "On select"
+        case .hoverWorkflow: return "On hover"
+        case .openWorkflow: return "On open"
+        case .activateWorkflow: return "On activate"
+        case .scrollUpWorkflow: return "On scroll up"
+        case .scrollDownWorkflow: return "On scroll down"
+        }
+    }
+
+    func isAvailable(for type: KandoItemType) -> Bool {
+        switch type {
+        case .root:
+            return self == .activateWorkflow || self == .scrollUpWorkflow || self == .scrollDownWorkflow
+        case .button:
+            return self == .selectWorkflow || self == .hoverWorkflow || self == .scrollUpWorkflow || self == .scrollDownWorkflow
+        case .submenu:
+            return self == .openWorkflow || self == .activateWorkflow || self == .hoverWorkflow ||
+                self == .scrollUpWorkflow || self == .scrollDownWorkflow
+        }
+    }
+
+    func value(from item: KandoMenuItem) -> KandoWorkflow? {
+        switch self {
+        case .selectWorkflow: return item.selectWorkflow
+        case .hoverWorkflow: return item.hoverWorkflow
+        case .openWorkflow: return item.openWorkflow
+        case .activateWorkflow: return item.activateWorkflow
+        case .scrollUpWorkflow: return item.scrollUpWorkflow
+        case .scrollDownWorkflow: return item.scrollDownWorkflow
+        }
+    }
+
+    func set(_ workflow: KandoWorkflow?, on item: inout KandoMenuItem) {
+        switch self {
+        case .selectWorkflow: item.selectWorkflow = workflow
+        case .hoverWorkflow: item.hoverWorkflow = workflow
+        case .openWorkflow: item.openWorkflow = workflow
+        case .activateWorkflow: item.activateWorkflow = workflow
+        case .scrollUpWorkflow: item.scrollUpWorkflow = workflow
+        case .scrollDownWorkflow: item.scrollDownWorkflow = workflow
+        }
+    }
+}
+
 struct MenuPosition: Codable, Hashable { var x: Double; var y: Double }
 
 struct KandoScreenArea: Codable, Hashable {
