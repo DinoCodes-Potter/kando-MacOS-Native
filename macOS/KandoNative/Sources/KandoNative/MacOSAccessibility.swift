@@ -24,7 +24,9 @@ enum MacOSAccessibility {
             let element = AXUIElementCreateApplication(app.processIdentifier)
             var focused: CFTypeRef?
             if AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &focused) == .success,
-               let focusedWindow = focused as? AXUIElement {
+               let focused,
+               CFGetTypeID(focused) == AXUIElementGetTypeID() {
+                let focusedWindow = unsafeBitCast(focused, to: AXUIElement.self)
                 var title: CFTypeRef?
                 if AXUIElementCopyAttributeValue(focusedWindow, kAXTitleAttribute as CFString, &title) == .success {
                     windowName = title as? String ?? ""
