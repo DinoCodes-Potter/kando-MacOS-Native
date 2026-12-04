@@ -29,7 +29,8 @@ final class MenuStore: ObservableObject {
     }
 
     private var shortcutInhibitionCount = 0
-    var shortcutsInhibited: Bool { shortcutInhibitionCount > 0 }
+    @Published private(set) var shortcutsManuallyDisabled = false
+    var shortcutsInhibited: Bool { shortcutInhibitionCount > 0 || shortcutsManuallyDisabled }
 
     /// Returns matching menus ordered from the most to least specific condition set.
     /// Unconditional menus remain valid fallbacks when no conditional menu matches.
@@ -52,6 +53,11 @@ final class MenuStore: ObservableObject {
 
     func endShortcutInhibition() {
         shortcutInhibitionCount = max(0, shortcutInhibitionCount - 1)
+        onShortcutChange?()
+    }
+
+    func toggleManualShortcutInhibition() {
+        shortcutsManuallyDisabled.toggle()
         onShortcutChange?()
     }
 
