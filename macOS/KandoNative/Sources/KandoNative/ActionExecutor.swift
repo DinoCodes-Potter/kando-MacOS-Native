@@ -24,8 +24,8 @@ enum ActionExecutor {
                 if shouldInhibitShortcuts { store.endShortcutInhibition() }
             }
 
-            for action in actions {
-                do {
+            do {
+                for action in actions {
                     switch action.type {
                     case "close-menu":
                         onClose()
@@ -43,9 +43,11 @@ enum ActionExecutor {
                     default:
                         try await execute(action, context: context)
                     }
-                } catch {
-                    store.statusMessage = "Action failed: \(error.localizedDescription)"
                 }
+            } catch {
+                // Match upstream: stop at the first failed action, report it, and release
+                // shortcut inhibition through the defer above.
+                store.statusMessage = "Action failed: \(error.localizedDescription)"
             }
         }
     }
@@ -109,12 +111,13 @@ enum ActionExecutor {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
 
         case "focus-window":
+            let appName = action.appName ?? context.appName
             let focused = MacOSAccessibility.focusWindow(
-                appName: action.appName,
+                appName: appName,
                 windowName: action.windowName
             )
             if !focused {
-                throw ActionError.windowNotFound(app: action.appName ?? "", window: action.windowName ?? "")
+                throw ActionError.windowNotFound(app: appName, window: action.windowName ?? "")
             }
 
         case "simulate-hotkey":
