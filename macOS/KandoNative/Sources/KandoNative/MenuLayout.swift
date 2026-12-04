@@ -25,8 +25,8 @@ enum MenuLayout {
 
         var fixedAngles: [(angle: Double, index: Int)] = []
         for (index, item) in items.enumerated() {
-            if let angle = item.angle, angle >= 0 {
-                fixedAngles.append((angle, index))
+            if let angle = item.angle, angle >= 0, angle.isFinite {
+                fixedAngles.append((angle.truncatingRemainder(dividingBy: 360), index))
             }
         }
 
@@ -39,8 +39,11 @@ enum MenuLayout {
         // Fixed-angle entries must progress monotonically in menu order.
         if fixedAngles.count > 1 {
             for index in 1..<fixedAngles.count {
-                while fixedAngles[index].angle <= fixedAngles[index - 1].angle {
-                    fixedAngles[index].angle += 360
+                let previous = fixedAngles[index - 1].angle
+                let current = fixedAngles[index].angle
+                if current <= previous {
+                    let turns = floor((previous - current) / 360) + 1
+                    fixedAngles[index].angle = current + turns * 360
                 }
             }
         }
