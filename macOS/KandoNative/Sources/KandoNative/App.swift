@@ -17,8 +17,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuPanel: RadialMenuPanel!
     private let hotKey = GlobalHotKey()
     private var shortcutMenuIndices: [[Int]] = []
+    private let distributedCommandName = Notification.Name("menu.kando.native.command")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if activateExistingInstanceIfNeeded() {
+            return
+        }
+
+        NSDistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(handleDistributedCommand(_:)),
+            name: distributedCommandName,
+            object: nil,
+            suspensionBehavior: .deliverImmediately
+        )
         NSApp.setActivationPolicy(.accessory)
         menuPanel = RadialMenuPanel()
 
@@ -39,6 +51,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Build one Carbon registration per unique shortcut. Menus sharing a shortcut are
     /// grouped so a repeated press can cycle between them without registering duplicates.
+    private func activateExistingInstanceIfNeeded() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let existing = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .first { $0.processIdentifier != currentPID }
+        guard let existing else { return false }
+
+        let requestedURL = CommandLine.arguments.dropFirst().compactMap(URL.init(string:)).first
+        NSDistributedNotificationCenter.default().post(
+            name: distributedCommandName,
+            object: nil,
+            userInfo: [
+                "action": requestedURL == nil ? "toggle" : "open-url",
+                "url": requestedURL?.absoluteString ?? ""
+            ],
+            deliverImmediately: true
+        )
+        existing.activate(options: [.activateIgnoringOtherApps])
+        NSApp.terminate(nil)
+        return true
+    }
+
+    @objc private func handleDistributedCommand(_ notification: Notification) {
+        guard let info = notification.userInfo,
+              let action = info["action"] as? String else { return }
+        if action == "open-url", let rawURL = info["url"] as? String, let url = URL(string: rawURL) {
+            route(url)
+        } else {
+            toggleMenu()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(route)
+    }
+
+    private func route(_ url: URL) {
+        guard url.scheme?.lowercased() == "kando-native" else { return }
+        let host = url.host?.lowercased() ?? ""
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let query = Dictionary(
+            uniqueKeysWithValues: (components?.queryItems ?? []).compactMap { item in
+                item.value.map { (item.name, $0) }
+            }
+        )
+
+        switch host {
+        case "settings":
+            openSettings()
+        case "toggle":
+            toggleMenu()
+        case "show-menu", "menu":
+            let requestedName = query["name"] ?? url.pathComponents.dropFirst().first
+            if let requestedName,
+               let index = MenuStore.shared.document.menus.firstIndex(where: { $0.root.name == requestedName }) {
+                MenuStore.shared.selectedMenuIndex = index
+            }
+            menuPanel.show()
+        case "show", "open":
+            if let requestedName = query["name"],
+               let index = MenuStore.shared.document.menus.firstIndex(where: { $0.root.name == requestedName }) {
+                MenuStore.shared.selectedMenuIndex = index
+            }
+            menuPanel.show()
+        default:
+            return
+        }
+    }
+
     private func registerConfiguredShortcuts() {
         let store = MenuStore.shared
         var groups: [String: [Int]] = [:]
@@ -159,5 +241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKey.unregister()
+        NSDistributedNotificationCenter.default().removeObserver(self, name: distributedCommandName, object: nil)
     }
 }
