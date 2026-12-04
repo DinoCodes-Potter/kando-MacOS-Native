@@ -67,6 +67,7 @@ struct RadialMenuView: View {
                             withAnimation(.easeOut(duration: 0.10)) {
                                 hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                             }
+                            if hovering { runWorkflow(item.hoverWorkflow) }
                         }
                         .onTapGesture { select(item, index: index) }
 
@@ -147,15 +148,12 @@ struct RadialMenuView: View {
 
     private func select(_ item: KandoMenuItem, index: Int) {
         if item.type == .submenu {
+            if let workflow = item.openWorkflow { runWorkflow(workflow) }
             path.append(index)
             hoveredID = nil
             return
         }
-        if item.selectWorkflow?.actions.contains(where: { $0.type == "close-submenu" }) == true, !path.isEmpty {
-            path.removeLast()
-            return
-        }
-        if ActionExecutor.run(item.selectWorkflow, store: store) { onClose() }
+        runWorkflow(item.selectWorkflow)
     }
 
     private func activateCenter() {
@@ -164,7 +162,21 @@ struct RadialMenuView: View {
             hoveredID = nil
             return
         }
-        if ActionExecutor.run(activeNode?.activateWorkflow, store: store) { onClose() }
+        runWorkflow(activeNode?.activateWorkflow)
+    }
+
+    private func runWorkflow(_ workflow: KandoWorkflow?) {
+        ActionExecutor.run(
+            workflow,
+            store: store,
+            onClose: onClose,
+            onCloseSubmenu: {
+                if !path.isEmpty {
+                    path.removeLast()
+                    hoveredID = nil
+                }
+            }
+        )
     }
 
     private static func symbol(for icon: String) -> String {
