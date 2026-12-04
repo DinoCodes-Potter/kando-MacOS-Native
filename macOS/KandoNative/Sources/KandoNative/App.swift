@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        NSDistributedNotificationCenter.default().addObserver(
+        DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(handleDistributedCommand(_:)),
             name: distributedCommandName,
@@ -59,14 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let existing else { return false }
 
         let requestedURL = CommandLine.arguments.dropFirst().compactMap(URL.init(string:)).first
-        NSDistributedNotificationCenter.default().post(
+        DistributedNotificationCenter.default().post(
             name: distributedCommandName,
             object: nil,
             userInfo: [
                 "action": requestedURL == nil ? "toggle" : "open-url",
                 "url": requestedURL?.absoluteString ?? ""
             ],
-            deliverImmediately: true
+            options: [.deliverImmediately]
         )
         existing.activate(options: [.activateIgnoringOtherApps])
         NSApp.terminate(nil)
@@ -198,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func statusItemClicked() {
-        if NSEvent.current?.type == .rightMouseUp {
+        if NSApp.currentEvent?.type == .rightMouseUp {
             showStatusMenu()
         } else {
             toggleMenu()
@@ -241,6 +241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKey.unregister()
-        NSDistributedNotificationCenter.default().removeObserver(self, name: distributedCommandName, object: nil)
+        DistributedNotificationCenter.default().removeObserver(self, name: distributedCommandName, object: nil)
     }
 }
