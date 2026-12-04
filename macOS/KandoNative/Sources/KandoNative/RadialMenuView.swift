@@ -153,6 +153,13 @@ struct RadialMenuView: View {
         }
         .frame(width: 440, height: 440)
         .padding(12)
+        .background {
+            NativeInputMonitor(
+                onScroll: { delta in handleScroll(delta) },
+                onKeyDown: { key in handleQuickSelect(key) }
+            )
+            .frame(width: 0, height: 0)
+        }
         .animation(.spring(response: 0.22, dampingFraction: 0.84), value: path)
         .onChange(of: store.selectedMenuIndex) { _ in
             path = []
@@ -192,6 +199,26 @@ struct RadialMenuView: View {
             return
         }
         runWorkflow(activeNode?.activateWorkflow)
+    }
+
+    private func handleQuickSelect(_ key: String) {
+        let normalized = key.lowercased()
+        guard let index = items.firstIndex(where: {
+            $0.selectWorkflow?.quickSelectKey?.lowercased() == normalized
+        }) else { return }
+        select(items[index], index: index)
+    }
+
+    private func handleScroll(_ delta: CGFloat) {
+        guard abs(delta) > 0.1 else { return }
+        let isUp = delta > 0
+        let workflow: KandoWorkflow?
+        if let hoveredID, let item = items.first(where: { $0.id == hoveredID }) {
+            workflow = isUp ? item.scrollUpWorkflow : item.scrollDownWorkflow
+        } else {
+            workflow = isUp ? activeNode?.scrollUpWorkflow : activeNode?.scrollDownWorkflow
+        }
+        runWorkflow(workflow)
     }
 
     private func moveSelection(_ direction: MoveCommandDirection, wedges: [MenuWedge]) {
