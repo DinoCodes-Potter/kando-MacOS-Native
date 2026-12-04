@@ -191,10 +191,10 @@ struct NativeSettingsView: View {
             get: {
                 guard let area = store.currentMenu?.conditions?.screenArea else { return "" }
                 switch key {
-                case "xMin": return area.xMin.map(String.init) ?? ""
-                case "xMax": return area.xMax.map(String.init) ?? ""
-                case "yMin": return area.yMin.map(String.init) ?? ""
-                case "yMax": return area.yMax.map(String.init) ?? ""
+                case "xMin": return area.xMin.map { String($0) } ?? ""
+                case "xMax": return area.xMax.map { String($0) } ?? ""
+                case "yMin": return area.yMin.map { String($0) } ?? ""
+                case "yMax": return area.yMax.map { String($0) } ?? ""
                 default: return ""
                 }
             },
@@ -292,7 +292,7 @@ struct NativeSettingsView: View {
 
         case "send-tcp-message":
             TextField("Port", text: Binding(
-                get: { store.item(at: path)?.selectWorkflow?.actions.first?.port.map(String.init) ?? "" },
+                get: { store.item(at: path)?.selectWorkflow?.actions.first?.port.map { String($0) } ?? "" },
                 set: { store.setActionPort(at: path, value: $0) }
             ))
             TextField("Message", text: Binding(
