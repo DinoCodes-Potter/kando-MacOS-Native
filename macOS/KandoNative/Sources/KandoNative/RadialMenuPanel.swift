@@ -52,6 +52,11 @@ final class RadialMenuPanel: NSPanel {
         orderFrontRegardless()
     }
 
+    override func close() {
+        NativeThemeSoundEngine.shared.play("close")
+        super.close()
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
