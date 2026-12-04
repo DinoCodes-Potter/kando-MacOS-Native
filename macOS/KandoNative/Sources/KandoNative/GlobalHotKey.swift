@@ -6,34 +6,43 @@ final class GlobalHotKey {
     var handler: (() -> Void)?
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
-    private let signature = OSType(0x4B414E44)
-    private let identifier: UInt32 = 1
 
     func register(shortcut: String = "Control+Space") {
         unregister()
         let parsed = Self.parse(shortcut)
         guard let keyCode = parsed.keyCode else { return }
 
-        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
         let userData = Unmanaged.passUnretained(self).toOpaque()
+        let callback: EventHandlerUPP = { _, _, userData in
+            guard let userData else { return noErr }
+            let manager = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
+            DispatchQueue.main.async { manager.handler?() }
+            return noErr
+        }
+
         let handlerStatus = InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, event, userData in
-                guard let event, let userData else { return noErr }
-                var receivedID = EventHotKeyID()
-                let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                    EventParamType(typeEventHotKeyID), nil, UInt32(MemoryLayout<EventHotKeyID>.size), nil, &receivedID)
-                guard status == noErr, receivedID.signature == OSType(0x4B414E44), receivedID.id == 1 else { return noErr }
-                let manager = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
-                DispatchQueue.main.async { manager.handler?() }
-                return noErr
-            },
-            1, &eventType, userData, &eventHandlerRef
+            callback,
+            1,
+            &eventType,
+            userData,
+            &eventHandlerRef
         )
         guard handlerStatus == noErr else { return }
 
-        let hotKeyID = EventHotKeyID(signature: signature, id: identifier)
-        let registrationStatus = RegisterEventHotKey(keyCode, parsed.modifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4B414E44), id: 1)
+        let registrationStatus = RegisterEventHotKey(
+            keyCode,
+            parsed.modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
         if registrationStatus != noErr { unregister() }
     }
 
@@ -47,6 +56,7 @@ final class GlobalHotKey {
     private static func parse(_ shortcut: String) -> (keyCode: UInt32?, modifiers: UInt32) {
         let parts = shortcut.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         guard let key = parts.last, !parts.isEmpty else { return (nil, 0) }
+
         var modifiers: UInt32 = 0
         for modifier in parts.dropLast() {
             switch modifier {
@@ -57,8 +67,10 @@ final class GlobalHotKey {
             default: break
             }
         }
+
         let keys: [String: UInt32] = [
-            "space": 49, "return": 36, "enter": 36, "tab": 48, "escape": 53, "esc": 53, "delete": 51,
+            "space": 49, "return": 36, "enter": 36, "tab": 48,
+            "escape": 53, "esc": 53, "delete": 51, "backspace": 51,
             "left": 123, "right": 124, "down": 125, "up": 126,
             "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
             "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
