@@ -159,7 +159,9 @@ final class NativeGeneralSettingsStore: ObservableObject {
     }
 
     func update(_ change: (inout NativeGeneralSettings) -> Void) {
-        change(&settings)
+        var updated = settings
+        change(&updated)
+        settings = updated
     }
 
     func save() {
