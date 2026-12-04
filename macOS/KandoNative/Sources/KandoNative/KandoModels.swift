@@ -30,18 +30,26 @@ struct KandoAction: Codable, Hashable {
 
     init(type: String, value: String = "") {
         self.type = type
+        setPrimaryValue(value)
+        if type == "execute-command" {
+            detached = true
+            isolated = false
+        }
+        if type == "execute-macro" { macro = [] }
+    }
+
+    mutating func setPrimaryValue(_ value: String) {
         switch type {
         case "open-uri": uri = value
         case "open-file": path = value
-        case "execute-command": command = value; detached = true; isolated = false
+        case "execute-command": command = value
         case "set-clipboard": text = value
         case "open-menu": menu = value
         case "simulate-hotkey": hotkey = value
-        case "focus-window": appName = value
+        case "focus-window": appName = value.isEmpty ? nil : value
         case "send-websocket-message": url = value
         case "send-tcp-message": host = value
         case "delay": duration = Double(value)
-        case "execute-macro": macro = []
         default: break
         }
     }
