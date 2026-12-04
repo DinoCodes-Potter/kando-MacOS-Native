@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct RadialMenuView: View {
@@ -93,8 +94,7 @@ struct RadialMenuView: View {
             hoveredID = nil
             return
         }
-        ActionExecutor.run(item.selectWorkflow, store: store)
-        onClose()
+        if ActionExecutor.run(item.selectWorkflow, store: store) { onClose() }
     }
 
     private func activateCenter() {
@@ -102,8 +102,7 @@ struct RadialMenuView: View {
             path.removeLast()
             hoveredID = nil
         } else {
-            ActionExecutor.run(activeNode?.activateWorkflow, store: store)
-            onClose()
+            if ActionExecutor.run(activeNode?.activateWorkflow, store: store) { onClose() }
         }
     }
 
