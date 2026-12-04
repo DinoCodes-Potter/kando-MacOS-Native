@@ -28,6 +28,33 @@ final class MenuStore: ObservableObject {
         return document.menus[selectedMenuIndex]
     }
 
+    private var shortcutInhibitionCount = 0
+    var shortcutsInhibited: Bool { shortcutInhibitionCount > 0 }
+
+    /// Returns matching menus ordered from the most to least specific condition set.
+    /// Unconditional menus remain valid fallbacks when no conditional menu matches.
+    func matchingMenuIndexes(in candidates: [Int], context: NativeWindowContext) -> [Int] {
+        let matching = candidates.filter { index in
+            guard document.menus.indices.contains(index) else { return false }
+            return MacOSAccessibility.matches(document.menus[index].conditions, context: context)
+        }
+        return matching.sorted { lhs, rhs in
+            let left = MacOSAccessibility.specificity(document.menus[lhs].conditions)
+            let right = MacOSAccessibility.specificity(document.menus[rhs].conditions)
+            return left == right ? lhs < rhs : left > right
+        }
+    }
+
+    func beginShortcutInhibition() {
+        shortcutInhibitionCount += 1
+        onShortcutChange?()
+    }
+
+    func endShortcutInhibition() {
+        shortcutInhibitionCount = max(0, shortcutInhibitionCount - 1)
+        onShortcutChange?()
+    }
+
     private static func exampleDocument() -> KandoDocument {
         let children = [
             KandoMenuItem(type: .button, name: "Browser", icon: "globe", selectWorkflow: .init(actions: [.init(type: "open-uri", value: "https://www.google.com")])),
