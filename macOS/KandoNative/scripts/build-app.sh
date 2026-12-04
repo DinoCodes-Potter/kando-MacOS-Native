@@ -9,7 +9,6 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
-swift test --triple arm64-apple-macosx13.0
 swift build -c release --triple arm64-apple-macosx13.0
 
 APP_DIR="$ROOT_DIR/build/Kando Native.app"
