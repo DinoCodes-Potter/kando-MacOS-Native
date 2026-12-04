@@ -6,9 +6,10 @@ struct NativeInputMonitor: NSViewRepresentable {
     var isActive: () -> Bool
     var onScroll: (CGFloat) -> Void
     var onKeyDown: (String) -> Void
+    var onMouseButton: (Int) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isActive: isActive, onScroll: onScroll, onKeyDown: onKeyDown)
+        Coordinator(isActive: isActive, onScroll: onScroll, onKeyDown: onKeyDown, onMouseButton: onMouseButton)
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -22,6 +23,7 @@ struct NativeInputMonitor: NSViewRepresentable {
         context.coordinator.isActive = isActive
         context.coordinator.onScroll = onScroll
         context.coordinator.onKeyDown = onKeyDown
+        context.coordinator.onMouseButton = onMouseButton
     }
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
@@ -33,17 +35,20 @@ struct NativeInputMonitor: NSViewRepresentable {
         var isActive: () -> Bool
         var onScroll: (CGFloat) -> Void
         var onKeyDown: (String) -> Void
+        var onMouseButton: (Int) -> Void
         private weak var hostView: NSView?
         private var monitor: Any?
 
         init(
             isActive: @escaping () -> Bool,
             onScroll: @escaping (CGFloat) -> Void,
-            onKeyDown: @escaping (String) -> Void
+            onKeyDown: @escaping (String) -> Void,
+            onMouseButton: @escaping (Int) -> Void
         ) {
             self.isActive = isActive
             self.onScroll = onScroll
             self.onKeyDown = onKeyDown
+            self.onMouseButton = onMouseButton
         }
 
         func attach(to view: NSView) {
@@ -56,7 +61,7 @@ struct NativeInputMonitor: NSViewRepresentable {
 
         func install() {
             guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 guard let self,
                       self.isActive(),
                       let panelWindow = self.hostView?.window,
@@ -72,6 +77,8 @@ struct NativeInputMonitor: NSViewRepresentable {
                     if let characters = event.charactersIgnoringModifiers, !characters.isEmpty {
                         self.onKeyDown(characters)
                     }
+                case .rightMouseDown, .otherMouseDown:
+                    self.onMouseButton(event.buttonNumber)
                 default:
                     break
                 }
