@@ -12,7 +12,8 @@ fi
 swift build -c release --triple arm64-apple-macosx13.0
 
 APP_DIR="$ROOT_DIR/build/Kando Native.app"
-EXECUTABLE="$ROOT_DIR/.build/arm64-apple-macosx/release/KandoNative"
+BIN_PATH="$(swift build -c release --triple arm64-apple-macosx13.0 --show-bin-path)"
+EXECUTABLE="$BIN_PATH/KandoNative"
 DIST_DIR="$ROOT_DIR/dist"
 DMG="$DIST_DIR/Kando-Native-arm64.dmg"
 
