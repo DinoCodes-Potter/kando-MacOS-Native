@@ -1,22 +1,20 @@
 # Kando Native for macOS
 
-A native Swift/AppKit implementation track for Kando. The native target is a standalone macOS application; it does not embed Electron, Chromium, Node.js or a web view.
+A native Swift/AppKit implementation of Kando's radial-menu concept. The native target is a standalone macOS application and does not embed Electron, Chromium, Node.js or a web view.
 
-## Current native implementation
+## Native functionality currently implemented
 
-- SwiftUI application lifecycle, AppKit menu-bar extra and a right-click menu for Settings and Quit.
-- Transparent floating panel positioned on the display containing the pointer, with clamping to that display's visible work area and optional fixed normalized position.
-- System-wide Carbon shortcut registration for configured menus; menus sharing a shortcut cycle, and conditional menus are prioritized by matching app/window/screen context.
-- Native radial wedge geometry, calculated item angles, hover and click selection, press-drag-release from the centre, nested submenus and centre-to-parent navigation.
-- Native keyboard arrow navigation and Escape/back, quick-select key dispatch, scroll-wheel workflow dispatch and GameController d-pad/select/back input.
-- Codable Kando v2 menu/workflow model, nested menu JSON import/export, and persistence in `~/Library/Application Support/KandoNative/menus.json`.
-- Conditional menu matching for app-name/window-title substrings or regular expressions and cursor screen-area limits. Reading the focused window and focusing a specific window requires macOS Accessibility permission.
-- Workflow dispatcher for all 15 action discriminators in the current Kando v2 schema: close-menu/submenu, delay, command, macro, focus-window, inhibit-shortcuts, open-file/menu/settings/URI, clipboard, TCP, WebSocket and hotkey simulation.
-- Initial native JSON palette theme loader and sound-theme manifest playback engine.
-- Native settings controls for menus, shortcuts, nested items, item icons, common action parameters, menu conditions, fixed/anchored/hover behaviour, screen-area conditions, theme and sound selection, and Accessibility permission prompting.
-- VoiceOver labels/hints on radial sectors.
-- Arm64 app-bundle and DMG packaging script, with optional Developer ID signing and notarization when credentials are provided through environment variables.
-- XCTest coverage for Kando JSON compatibility, menu geometry, conditional matching and the 15 action payload shapes. A macOS CI workflow builds, tests and packages the arm64 target.
+- SwiftUI application lifecycle, AppKit menu-bar extra, native Settings window and status-item menu.
+- Borderless floating radial panel positioned on the display containing the pointer, with visible-frame clamping and normalized fixed-position support.
+- Carbon global shortcuts for configured menus, menu cycling for shared shortcuts, conditional menu matching and workflow-scoped shortcut inhibition.
+- Radial wedge geometry, fixed item angles, pointer-angle selection, click and press-drag-release interaction, nested submenus, anchored mode and unanchored submenu positioning.
+- Hover mode, quick-select workflow keys, scroll-wheel workflow dispatch, arrow-key navigation, Escape/back and GameController d-pad/left-stick/primary/secondary controls.
+- Recursive Kando v2 menu model and JSON import/export, including menu conditions, collections/tags, action workflows and quick-select keys.
+- All 15 Kando v2 action kinds are represented in the native workflow dispatcher: close-menu, close-submenu, delay, execute-command, execute-macro, focus-window, inhibit-shortcuts, open-file, open-menu, open-settings, open-uri, set-clipboard, send-websocket-message, send-tcp-message and simulate-hotkey.
+- Ordered multi-action workflows and every item workflow slot (select, hover, open, activate, scroll-up and scroll-down) are editable in native Settings, including action arguments and Kando-format macro JSON.
+- macOS Accessibility APIs provide app/window context, condition matching and window focus support. VoiceOver labels and hints are attached to radial sectors.
+- Kando-style JSON5 menu and sound theme descriptors are discovered from Application Support. Common menu color tokens are mapped to native palette colors; sound themes use AVAudioPlayer with per-effect volume and pitch settings.
+- Arm64 app-bundle and DMG packaging script with optional Developer ID signing/notarization via environment-provided credentials.
 
 ## Build and package
 
@@ -30,37 +28,38 @@ swift build -c release --triple arm64-apple-macosx13.0
 open "build/Kando Native.app"
 ```
 
-The build script creates `build/Kando Native.app` and `dist/Kando-Native-arm64.dmg`. Without a signing identity it uses an ad-hoc signature. For Developer ID signing and notarization, set `CODESIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` in the build environment. Never store these credentials in the repository.
+The build script creates `build/Kando Native.app` and `dist/Kando-Native-arm64.dmg`. Without `CODESIGN_IDENTITY`, it uses an ad-hoc signature. For Developer ID signing and notarization, set `CODESIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` in the build environment. Never store signing credentials in the repository.
 
-**Verification status:** the macOS Actions workflow is configured to run tests and packaging, but the observed runs for this branch have been cancelled before any job step starts. There is no verified app build or downloadable CI artifact yet. Do not treat the branch as release-ready until a run completes successfully and the app is exercised on a real Mac.
+**Verification status:** The GitHub Actions workflow is configured for arm64 tests, packaging and artifact upload. Previous runs were cancelled before steps began. The most recent cancelled job was re-run, but no successful macOS result or build artifact has yet been confirmed. This branch is not release-ready until CI passes and the app is tested on Apple Silicon hardware.
 
-## Theme and sound manifests
+## Importing upstream Kando themes
 
-Menu palette themes are JSON files in:
+Create the following directories:
+
+- `~/Library/Application Support/KandoNative/menu-themes/`
+- `~/Library/Application Support/KandoNative/sound-themes/`
+
+Copy each upstream menu theme folder (containing `theme.json5` and `theme.css`) into `menu-themes/`. Copy each upstream sound theme folder (containing `theme.json5` and its audio files) into `sound-themes/`.
+
+The native loader reads Kando JSON5 descriptors, theme metadata and layer definitions. It maps common theme color tokens to native radial-menu colors. **Arbitrary Kando CSS selectors, layered HTML composition and theme-specific layout/animation are not yet translated to native SwiftUI**, so visually complex upstream themes will not look identical yet.
+
+The sound loader supports the upstream effect dictionary with `file`, `volume`, `minPitch` and `maxPitch` values and a global volume control.
+
+Native palette JSON files are also accepted in:
 
 `~/Library/Application Support/KandoNative/themes/`
 
-A theme contains `id`, `name`, and hex colour fields `background`, `center`, `wedge`, `selectedWedge`, `separator`, `text`, `selectedText`.
-
-Sound theme manifests are JSON files in:
-
-`~/Library/Application Support/KandoNative/sound-themes/`
-
-Each manifest contains `id`, `name`, and a `sounds` dictionary mapping event names (for example `hover`, `select`, `submenu`, `open`) to files in the matching theme subdirectory.
-
-These are native starter formats; arbitrary upstream Kando CSS/layered theme packages and its full sound-theme format are not yet rendered.
-
 ## Controls
 
-- Each configured menu shortcut is registered through Carbon. Menus sharing one shortcut cycle on repeated presses.
+- Each configured menu shortcut is registered through Carbon. Menus sharing a shortcut cycle on repeated presses.
 - Left-click the menu-bar icon to toggle the radial menu; right-click it for Settings and Quit.
-- Click a wedge to run its configured action. Click a submenu wedge to enter it; click the centre or press Escape to return.
-- Press in the centre, drag into a wedge and release to select it.
-- Use arrow keys or a connected GameController d-pad to move selection, A/primary to activate and B/secondary to go back.
-- Configure `quickSelectKey` in a menu item's select workflow to enable keyboard quick-select.
+- Click a wedge to run its configured workflow. Click a submenu wedge to enter it; the center/Escape/secondary gamepad button returns to the parent.
+- Press in the center, drag into a wedge and release to select it.
+- Use arrow keys or a connected GameController to navigate.
+- Configure `quickSelectKey` in a button's `selectWorkflow` or submenu's `openWorkflow` to enable keyboard quick-select.
 
-## Compatibility status
+## Remaining parity work
 
-This is not yet a complete or macOS-verified feature-equivalent replacement for Kando. Remaining work includes validating the native build and behaviour on real Macs, full settings/action-slot editing, v1 schema migration, advanced turbo/gesture/touch/stylus input, drag-and-drop, full upstream theme and icon packs, complete general settings, IPC/updates/login integration, and a signed/notarized public release. See [FEATURE-PARITY.md](FEATURE-PARITY.md) for the exact acceptance checklist.
+The native implementation is still incomplete compared with upstream Kando. Remaining work includes turbo mode, pointer marking, gestures, stylus/touch input, Finder drag-and-drop, full general-settings and collection/tag UX, v1 migrations, icon-theme/system app catalog, exact CSS/layer theme rendering, localization, achievements, update/IPC/login integration and full release verification. See [FEATURE-PARITY.md](FEATURE-PARITY.md) for the detailed acceptance checklist.
 
-The upstream [Kando repository](https://github.com/kando-menu/kando) is the behavioural and schema reference. See the repository root licensing files for upstream attribution and license details.
+The upstream [Kando repository](https://github.com/kando-menu/kando) remains the behaviour and file-format reference. Review the repository's root licensing files before redistributing upstream-derived assets.
