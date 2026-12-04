@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct NativeSettingsView: View {
@@ -9,9 +10,7 @@ struct NativeSettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "circle.grid.3x3.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.tint)
+                Image(systemName: "circle.grid.3x3.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Kando Native").font(.headline)
                     Text("Menu configuration").font(.caption).foregroundStyle(.secondary)
@@ -35,58 +34,52 @@ struct NativeSettingsView: View {
                         Button {
                             store.addMenu()
                             selectedPath = []
-                        } label: {
-                            Image(systemName: "plus")
-                        }
+                        } label: { Image(systemName: "plus") }
                         .help("Create a menu")
                     }
 
-                    if let menu = store.currentMenu {
-                        TextField("Menu name", text: Binding(
-                            get: { store.currentMenu?.root.name ?? "" },
-                            set: { store.updateRootName($0) }
-                        ))
-                        TextField("Shortcut", text: Binding(
-                            get: { store.currentMenu?.shortcut ?? "" },
-                            set: { value in
-                                guard store.document.menus.indices.contains(store.selectedMenuIndex) else { return }
-                                store.document.menus[store.selectedMenuIndex].shortcut = value
-                                store.save()
-                            }
-                        ))
-                        Text("Kando shortcut strings are preserved on import/export. The native build currently binds Control-Space globally.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    TextField("Menu name", text: Binding(
+                        get: { store.currentMenu?.root.name ?? "" },
+                        set: { store.updateRootName($0) }
+                    ))
+                    TextField("Shortcut", text: Binding(
+                        get: { store.currentMenu?.shortcut ?? "" },
+                        set: { value in
+                            guard store.document.menus.indices.contains(store.selectedMenuIndex) else { return }
+                            store.document.menus[store.selectedMenuIndex].shortcut = value
+                            store.save()
+                        }
+                    ))
+                    Text("Imported Kando shortcut values are preserved. Control-Space is currently the native global shortcut.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section(selectedPath.isEmpty ? "Top-level items" : "Submenu items") {
                     if !selectedPath.isEmpty {
-                        Button {
-                            selectedPath.removeLast()
-                        } label: {
+                        Button { selectedPath.removeLast() } label: {
                             Label("Back to parent menu", systemImage: "arrow.turn.up.left")
                         }
                     }
 
                     if currentChildren.isEmpty {
-                        ContentUnavailableView("No items yet", systemImage: "circle.grid.2x2", description: Text("Add an item or submenu below."))
-                            .frame(maxWidth: .infinity)
+                        VStack(spacing: 6) {
+                            Image(systemName: "circle.grid.2x2").font(.title2)
+                            Text("No items yet").font(.headline)
+                            Text("Add an item or submenu below.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(12)
                     }
 
-                    ForEach(Array(currentChildren.enumerated()), id: \.element.id) { index, item in
+                    ForEach(Array(currentChildren.enumerated()), id: \.offset) { index, item in
                         itemEditor(item, at: selectedPath + [index])
                     }
 
                     HStack {
-                        Button {
-                            store.addItem(to: selectedPath, submenu: false)
-                        } label: {
+                        Button { store.addItem(to: selectedPath, submenu: false) } label: {
                             Label("Add item", systemImage: "plus")
                         }
-                        Button {
-                            store.addItem(to: selectedPath, submenu: true)
-                        } label: {
+                        Button { store.addItem(to: selectedPath, submenu: true) } label: {
                             Label("Add submenu", systemImage: "folder.badge.plus")
                         }
                     }
@@ -94,9 +87,8 @@ struct NativeSettingsView: View {
 
                 Section("Compatibility") {
                     Label("Kando JSON import/export", systemImage: "arrow.left.arrow.right")
-                    Text("The native app reads and writes Kando's versioned menu structure, including nested submenus and supported select workflows.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("The native app preserves Kando menu roots, nested submenus and supported select workflows in the versioned JSON format.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -105,8 +97,7 @@ struct NativeSettingsView: View {
             Divider()
             HStack {
                 Text(store.statusMessage.isEmpty ? "Settings are saved automatically." : store.statusMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Save") { store.save() }
             }
@@ -120,9 +111,7 @@ struct NativeSettingsView: View {
     private func itemEditor(_ item: KandoMenuItem, at path: [Int]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: Self.symbol(for: item.icon))
-                    .frame(width: 22)
-                    .foregroundStyle(.secondary)
+                Image(systemName: Self.symbol(for: item.icon)).frame(width: 22).foregroundStyle(.secondary)
                 TextField("Item name", text: Binding(
                     get: { store.item(at: path)?.name ?? item.name },
                     set: { store.renameItem(at: path, name: $0) }
@@ -130,9 +119,7 @@ struct NativeSettingsView: View {
                 if item.type == .submenu {
                     Button("Edit submenu") { selectedPath = path }
                 }
-                Button(role: .destructive) {
-                    store.deleteItem(at: path)
-                } label: {
+                Button(role: .destructive) { store.deleteItem(at: path) } label: {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.borderless)
@@ -174,11 +161,12 @@ struct NativeSettingsView: View {
 
     private static func symbol(for icon: String) -> String {
         let leaf = URL(fileURLWithPath: icon).deletingPathExtension().lastPathComponent
-        let known: [String: String] = [
-            "internet": "globe", "web": "globe", "folder": "folder",
-            "terminal": "terminal", "music": "music.note", "settings": "gearshape",
-            "mail": "envelope", "close-menu-item": "xmark", "home": "house"
+        let map = [
+            "internet": "globe", "web": "globe", "folder": "folder", "terminal": "terminal",
+            "music": "music.note", "settings": "gearshape", "mail": "envelope",
+            "close-menu-item": "xmark", "home": "house", "favorite": "star"
         ]
-        return known[leaf] ?? (NSImage(systemSymbolName: leaf, accessibilityDescription: nil) == nil ? "app" : leaf)
+        if let symbol = map[leaf] { return symbol }
+        return NSImage(systemSymbolName: leaf, accessibilityDescription: nil) == nil ? "app" : leaf
     }
 }
