@@ -78,13 +78,17 @@ struct RadialMenuView: View {
                         .overlay(shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
                         .contentShape(shape)
                         .onHover { hovering in
-                            withAnimation(.easeOut(duration: 0.10)) {
+                            withAnimation(
+                                generalStore.settings.enableMenuAnimations ? .easeOut(duration: 0.10) : nil
+                            ) {
                                 hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
                             }
                             if hovering {
                                 if generalStore.settings.enablePointerReactiveEffects {
+                                    if generalStore.settings.enablePointerReactiveEffects {
             themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
         }
+                                }
                                 runWorkflow(item.hoverWorkflow)
                                 if store.currentMenu?.hoverMode == true &&
                                     !generalStore.settings.hoverModeNeedsConfirmation {
@@ -132,7 +136,7 @@ struct RadialMenuView: View {
                     .accessibilityLabel(path.isEmpty ? (activeNode?.name ?? "Kando") : "Back")
                     .accessibilityAddTraits(.isButton)
                     .onHover { hovering in
-                        if hovering {
+                        if hovering && generalStore.settings.enablePointerReactiveEffects {
                             themeEngine.play(path.isEmpty ? "hoverCenter" : "hoverParent")
                         }
                     }
@@ -142,10 +146,10 @@ struct RadialMenuView: View {
             .focusable()
             .focused($hasKeyboardFocus)
             .onAppear {
-                hasKeyboardFocus = true
-                gamepad.start()
+                hasKeyboardFocus = !generalStore.settings.keepInputFocus
+                if generalStore.settings.enableGamepad { gamepad.start() }
                 gamepad.onDirection = { x, y in
-                    guard isPanelVisible(), hypot(x, y) > 0.25 else { return }
+                    guard generalStore.settings.enableGamepad, isPanelVisible(), hypot(x, y) > 0.25 else { return }
                     let angle = (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
                     moveSelection(toAngle: angle, wedges: wedges)
                 }
