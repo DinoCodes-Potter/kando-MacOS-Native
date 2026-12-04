@@ -1,70 +1,119 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import Network
 
 @MainActor
 enum ActionExecutor {
-    /// Executes a native subset of Kando workflow actions.
-    /// Returns false when a workflow switches menus and the panel should remain open.
+    /// Executes a workflow in order, keeping delays and network operations off the UI path.
+    /// Returns false when the workflow switches to another configured menu.
     @discardableResult
     static func run(_ workflow: KandoWorkflow?, store: MenuStore) -> Bool {
         guard let actions = workflow?.actions else { return true }
-        var shouldCloseMenu = true
+        let shouldCloseMenu = !actions.contains(where: { $0.type == "open-menu" })
 
-        for action in actions {
-            do {
-                switch action.type {
-                case "open-uri":
-                    guard let raw = action.uri, let url = URL(string: raw) else { continue }
-                    NSWorkspace.shared.open(url)
-                case "open-file":
-                    guard let path = action.path, !path.isEmpty else { continue }
-                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
-                case "execute-command":
-                    guard let command = action.command, !command.isEmpty else { continue }
-                    let process = Process()
-                    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                    process.arguments = ["-lc", command]
-                    process.standardOutput = FileHandle.nullDevice
-                    process.standardError = FileHandle.nullDevice
-                    try process.run()
-                case "set-clipboard":
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(action.text ?? "", forType: .string)
-                case "open-menu":
-                    guard let name = action.menu,
-                          let index = store.document.menus.firstIndex(where: { $0.root.name == name }) else {
-                        store.statusMessage = "The requested menu could not be found."
-                        continue
-                    }
-                    store.selectedMenuIndex = index
-                    shouldCloseMenu = false
-                case "open-settings":
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                case "focus-window":
-                    let query = (action.appName ?? "").lowercased()
-                    if !query.isEmpty, let app = NSWorkspace.shared.runningApplications.first(where: {
-                        ($0.localizedName ?? "").lowercased().contains(query)
-                    }) {
-                        app.activate(options: [.activateIgnoringOtherApps])
-                    }
-                case "simulate-hotkey":
-                    postHotkey(action.hotkey ?? "")
-                case "execute-macro":
-                    for event in action.macro ?? [] { postMacroEvent(event) }
-                case "delay":
-                    // Delays are deliberately non-blocking; serialized delay workflows are still pending.
-                    continue
-                case "close-menu", "close-submenu", "inhibit-shortcuts":
-                    continue
-                default:
-                    store.statusMessage = "This action is not implemented yet: \(action.type)"
+        Task { @MainActor in
+            for action in actions {
+                do {
+                    try await execute(action, store: store)
+                } catch {
+                    store.statusMessage = "Action failed: \(error.localizedDescription)"
                 }
-            } catch {
-                store.statusMessage = "Action failed: \(error.localizedDescription)"
             }
         }
         return shouldCloseMenu
+    }
+
+    private static func execute(_ action: KandoAction, store: MenuStore) async throws {
+        switch action.type {
+        case "open-uri":
+            guard let raw = action.uri, let url = URL(string: raw) else { return }
+            NSWorkspace.shared.open(url)
+
+        case "open-file":
+            guard let path = action.path, !path.isEmpty else { return }
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+
+        case "execute-command":
+            guard let command = action.command, !command.isEmpty else { return }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            process.arguments = ["-lc", command]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+
+        case "set-clipboard":
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(action.text ?? "", forType: .string)
+
+        case "open-menu":
+            guard let name = action.menu,
+                  let index = store.document.menus.firstIndex(where: { $0.root.name == name }) else {
+                store.statusMessage = "The requested menu could not be found."
+                return
+            }
+            store.selectedMenuIndex = index
+
+        case "open-settings":
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+
+        case "focus-window":
+            let query = (action.appName ?? "").lowercased()
+            if !query.isEmpty, let app = NSWorkspace.shared.runningApplications.first(where: {
+                ($0.localizedName ?? "").lowercased().contains(query)
+            }) {
+                app.activate(options: [.activateIgnoringOtherApps])
+            }
+
+        case "simulate-hotkey":
+            postHotkey(action.hotkey ?? "")
+
+        case "execute-macro":
+            for event in action.macro ?? [] {
+                if let delay = event.delay, delay > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(min(delay, 30) * 1_000_000_000))
+                }
+                postMacroEvent(event)
+            }
+
+        case "delay":
+            let duration = max(0, min(action.duration ?? 0, 30))
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+
+        case "send-websocket-message":
+            guard let rawURL = action.url, let url = URL(string: rawURL) else { return }
+            let socket = URLSession.shared.webSocketTask(with: url)
+            socket.resume()
+            try await socket.send(.string(action.message ?? ""))
+            socket.cancel(with: .normalClosure, reason: nil)
+
+        case "send-tcp-message":
+            guard let host = action.host,
+                  let portValue = action.port,
+                  let port = NWEndpoint.Port(rawValue: UInt16(portValue)) else { return }
+            var payload = action.message ?? ""
+            if action.appendNewline == true { payload += "\r\n" }
+            let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.send(content: Data(payload.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                case .failed, .cancelled:
+                    connection.cancel()
+                default:
+                    break
+                }
+            }
+            connection.start(queue: DispatchQueue.global(qos: .utility))
+
+        case "close-menu", "close-submenu", "inhibit-shortcuts":
+            return
+
+        default:
+            store.statusMessage = "This action is not implemented yet: \(action.type)"
+        }
     }
 
     private static func postHotkey(_ shortcut: String) {
