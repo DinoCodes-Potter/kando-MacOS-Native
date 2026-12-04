@@ -50,7 +50,7 @@ struct NativeSettingsView: View {
                             store.save()
                         }
                     ))
-                    Text("Imported Kando shortcut values are preserved. Control-Space is currently the native global shortcut.")
+                    Text("The selected menu shortcut is registered globally. Control-Space is the default; common modifier and key combinations are supported.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -143,10 +143,12 @@ struct NativeSettingsView: View {
                     Text("Open file / app").tag("open-file")
                     Text("Run command").tag("execute-command")
                     Text("Copy text").tag("set-clipboard")
+                    Text("Open another menu").tag("open-menu")
+                    Text("Simulate hotkey").tag("simulate-hotkey")
                 }
                 .labelsHidden()
 
-                TextField("Action value", text: Binding(
+                TextField("Action value (URL, path, command, text, menu name, or key)", text: Binding(
                     get: { store.item(at: path)?.selectWorkflow?.actions.first?.primaryValue ?? "" },
                     set: { value in
                         let type = store.item(at: path)?.selectWorkflow?.actions.first?.type ?? "open-uri"
