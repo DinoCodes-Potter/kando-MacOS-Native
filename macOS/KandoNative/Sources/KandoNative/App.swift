@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var menuPanel: RadialMenuPanel!
     private let hotKey = GlobalHotKey()
+    private var shortcutMenuIndices: [[Int]] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -31,13 +32,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let store = MenuStore.shared
-        store.onShortcutChange = { [weak self] in self?.registerConfiguredShortcut() }
-        registerConfiguredShortcut()
+        hotKey.handler = { [weak self] slot in self?.handleShortcut(slot: slot) }
+        store.onShortcutChange = { [weak self] in self?.registerConfiguredShortcuts() }
+        registerConfiguredShortcuts()
     }
 
-    private func registerConfiguredShortcut() {
-        let shortcut = MenuStore.shared.currentMenu?.shortcut ?? ""
-        hotKey.register(shortcut: shortcut.isEmpty ? "Control+Space" : shortcut)
+    /// Build one Carbon registration per unique shortcut. Menus sharing a shortcut are
+    /// grouped so a repeated press can cycle between them without registering duplicates.
+    private func registerConfiguredShortcuts() {
+        var groups: [String: [Int]] = [:]
+        for (index, menu) in MenuStore.shared.document.menus.enumerated() {
+            let shortcut = menu.shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !shortcut.isEmpty else { continue }
+            groups[shortcut, default: []].append(index)
+        }
+
+        let keys = groups.keys.sorted()
+        shortcutMenuIndices = keys.map { groups[$0] ?? [] }
+        hotKey.register(shortcuts: keys)
+    }
+
+    private func handleShortcut(slot: Int) {
+        guard shortcutMenuIndices.indices.contains(slot),
+              let first = shortcutMenuIndices[slot].first else { return }
+
+        let store = MenuStore.shared
+        let choices = shortcutMenuIndices[slot]
+
+        if menuPanel.isVisible, choices.contains(store.selectedMenuIndex) {
+            guard choices.count > 1,
+                  let currentPosition = choices.firstIndex(of: store.selectedMenuIndex) else {
+                menuPanel.close()
+                return
+            }
+            store.selectedMenuIndex = choices[(currentPosition + 1) % choices.count]
+            return
+        }
+
+        store.selectedMenuIndex = first
+        if !menuPanel.isVisible { menuPanel.show() }
     }
 
     @objc private func statusItemClicked() {
@@ -60,7 +93,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleMenu() {
-        if menuPanel.isVisible { menuPanel.close() } else { menuPanel.show() }
+        if menuPanel.isVisible {
+            menuPanel.close()
+        } else if MenuStore.shared.currentMenu != nil {
+            menuPanel.show()
+        }
     }
 
     @objc private func openSettings() {
