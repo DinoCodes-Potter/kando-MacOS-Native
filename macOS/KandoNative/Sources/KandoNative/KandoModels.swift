@@ -1,9 +1,11 @@
 import Foundation
 
-enum KandoItemType: String, Codable {
-    case root
-    case button
-    case submenu
+enum KandoItemType: String, Codable { case root, button, submenu }
+
+struct KandoMacroEvent: Codable, Hashable {
+    var type: String
+    var delay: Double?
+    var key: String
 }
 
 struct KandoAction: Codable, Hashable {
@@ -13,14 +15,28 @@ struct KandoAction: Codable, Hashable {
     var command: String?
     var text: String?
     var duration: Double?
+    var detached: Bool?
+    var isolated: Bool?
+    var macro: [KandoMacroEvent]?
+    var windowName: String?
+    var appName: String?
+    var menu: String?
+    var url: String?
+    var message: String?
+    var host: String?
+    var port: Int?
+    var appendNewline: Bool?
+    var hotkey: String?
 
     init(type: String, value: String = "") {
         self.type = type
         switch type {
         case "open-uri": uri = value
         case "open-file": path = value
-        case "execute-command": command = value
+        case "execute-command": command = value; detached = true; isolated = false
         case "set-clipboard": text = value
+        case "open-menu": menu = value
+        case "simulate-hotkey": hotkey = value
         default: break
         }
     }
@@ -31,17 +47,9 @@ struct KandoAction: Codable, Hashable {
         case "open-file": return path ?? ""
         case "execute-command": return command ?? ""
         case "set-clipboard": return text ?? ""
+        case "open-menu": return menu ?? ""
+        case "simulate-hotkey": return hotkey ?? ""
         default: return ""
-        }
-    }
-
-    mutating func setPrimaryValue(_ value: String) {
-        switch type {
-        case "open-uri": uri = value
-        case "open-file": path = value
-        case "execute-command": command = value
-        case "set-clipboard": text = value
-        default: break
         }
     }
 }
@@ -50,9 +58,7 @@ struct KandoWorkflow: Codable, Hashable {
     var quickSelectKey: String?
     var actions: [KandoAction]
 
-    init(actions: [KandoAction] = []) {
-        self.actions = actions
-    }
+    init(actions: [KandoAction] = []) { self.actions = actions }
 
     private enum CodingKeys: String, CodingKey { case quickSelectKey, actions }
 
@@ -75,6 +81,8 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
     var activateWorkflow: KandoWorkflow?
     var openWorkflow: KandoWorkflow?
     var hoverWorkflow: KandoWorkflow?
+    var scrollUpWorkflow: KandoWorkflow?
+    var scrollDownWorkflow: KandoWorkflow?
 
     init(
         type: KandoItemType,
@@ -94,6 +102,7 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case type, name, icon, iconTheme, angle, children
         case selectWorkflow, activateWorkflow, openWorkflow, hoverWorkflow
+        case scrollUpWorkflow, scrollDownWorkflow
     }
 
     init(from decoder: Decoder) throws {
@@ -109,6 +118,8 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
         activateWorkflow = try values.decodeIfPresent(KandoWorkflow.self, forKey: .activateWorkflow)
         openWorkflow = try values.decodeIfPresent(KandoWorkflow.self, forKey: .openWorkflow)
         hoverWorkflow = try values.decodeIfPresent(KandoWorkflow.self, forKey: .hoverWorkflow)
+        scrollUpWorkflow = try values.decodeIfPresent(KandoWorkflow.self, forKey: .scrollUpWorkflow)
+        scrollDownWorkflow = try values.decodeIfPresent(KandoWorkflow.self, forKey: .scrollDownWorkflow)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -123,7 +134,24 @@ struct KandoMenuItem: Codable, Identifiable, Hashable {
         try values.encodeIfPresent(activateWorkflow, forKey: .activateWorkflow)
         try values.encodeIfPresent(openWorkflow, forKey: .openWorkflow)
         try values.encodeIfPresent(hoverWorkflow, forKey: .hoverWorkflow)
+        try values.encodeIfPresent(scrollUpWorkflow, forKey: .scrollUpWorkflow)
+        try values.encodeIfPresent(scrollDownWorkflow, forKey: .scrollDownWorkflow)
     }
+}
+
+struct MenuPosition: Codable, Hashable { var x: Double; var y: Double }
+
+struct KandoScreenArea: Codable, Hashable {
+    var xMin: Double?
+    var xMax: Double?
+    var yMin: Double?
+    var yMax: Double?
+}
+
+struct KandoMenuConditions: Codable, Hashable {
+    var windowName: String?
+    var appName: String?
+    var screenArea: KandoScreenArea?
 }
 
 struct KandoMenu: Codable, Hashable {
@@ -134,10 +162,11 @@ struct KandoMenu: Codable, Hashable {
     var fixedMenuPosition: MenuPosition = .init(x: 0.5, y: 0.5)
     var anchored: Bool = false
     var hoverMode: Bool = false
+    var conditions: KandoMenuConditions?
     var tags: [String] = []
 
     private enum CodingKeys: String, CodingKey {
-        case root, shortcut, shortcutID, useFixedPosition, fixedMenuPosition, anchored, hoverMode, tags
+        case root, shortcut, shortcutID, useFixedPosition, fixedMenuPosition, anchored, hoverMode, conditions, tags
     }
 
     init(root: KandoMenuItem, shortcut: String = "") {
@@ -154,13 +183,9 @@ struct KandoMenu: Codable, Hashable {
         fixedMenuPosition = try values.decodeIfPresent(MenuPosition.self, forKey: .fixedMenuPosition) ?? .init(x: 0.5, y: 0.5)
         anchored = try values.decodeIfPresent(Bool.self, forKey: .anchored) ?? false
         hoverMode = try values.decodeIfPresent(Bool.self, forKey: .hoverMode) ?? false
+        conditions = try values.decodeIfPresent(KandoMenuConditions.self, forKey: .conditions)
         tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
-}
-
-struct MenuPosition: Codable, Hashable {
-    var x: Double
-    var y: Double
 }
 
 struct KandoCollection: Codable, Hashable {
