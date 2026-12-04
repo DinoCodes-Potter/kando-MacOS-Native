@@ -18,6 +18,7 @@ struct NativeSettingsView: View {
             Form {
                 menuSection
                 activationSection
+                NativeGeneralSettingsSections()
                 appearanceSection
                 accessibilitySection
                 itemsSection
@@ -38,6 +39,10 @@ struct NativeSettingsView: View {
         }
         .frame(minWidth: 660, minHeight: 760)
         .onChange(of: store.selectedMenuIndex) { _ in selectedPath = [] }
+        .onAppear {
+            accessibilityTrusted = MacOSAccessibility.isTrusted()
+            themeEngine.setSoundVolume(NativeGeneralSettingsStore.shared.settings.soundVolume)
+        }
     }
 
     private var header: some View {
