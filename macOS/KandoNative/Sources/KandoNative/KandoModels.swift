@@ -174,6 +174,21 @@ struct KandoDocument: Codable {
     var version: String = "3.0.1"
     var menus: [KandoMenu]
     var collections: [KandoCollection] = []
+
+    private enum CodingKeys: String, CodingKey { case version, menus, collections }
+
+    init(menus: [KandoMenu], version: String = "3.0.1", collections: [KandoCollection] = []) {
+        self.version = version
+        self.menus = menus
+        self.collections = collections
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decodeIfPresent(String.self, forKey: .version) ?? "3.0.1"
+        menus = try values.decodeIfPresent([KandoMenu].self, forKey: .menus) ?? []
+        collections = try values.decodeIfPresent([KandoCollection].self, forKey: .collections) ?? []
+    }
 }
 
 struct KandoExport: Codable {
