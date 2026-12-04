@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
+@MainActor
 struct KandoNativeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
