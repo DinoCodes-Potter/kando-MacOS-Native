@@ -32,13 +32,21 @@ struct RadialMenuView: View {
 
     private var items: [KandoMenuItem] { activeNode?.children ?? [] }
 
+    private var selectedAngles: [Double] {
+        var result: [Double] = []
+        for depth in path.indices {
+            let siblings = store.children(at: Array(path.prefix(depth)))
+            let selectedIndex = path[depth]
+            guard siblings.indices.contains(selectedIndex) else { break }
+            let parentBearing = result.last.map { ($0 + 180).truncatingRemainder(dividingBy: 360) }
+            let angles = MenuLayout.itemAngles(for: siblings, parentAngle: parentBearing)
+            result.append(angles[selectedIndex])
+        }
+        return result
+    }
+
     private var parentAngle: Double? {
-        guard let selectedIndex = path.last else { return nil }
-        let parentPath = Array(path.dropLast())
-        let siblings = store.children(at: parentPath)
-        guard siblings.indices.contains(selectedIndex) else { return nil }
-        let selectedBearing = MenuLayout.itemAngles(for: siblings)[selectedIndex]
-        return (selectedBearing + 180).truncatingRemainder(dividingBy: 360)
+        selectedAngles.last.map { ($0 + 180).truncatingRemainder(dividingBy: 360) }
     }
 
     var body: some View {
@@ -46,114 +54,186 @@ struct RadialMenuView: View {
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
             let angles = MenuLayout.itemAngles(for: items, parentAngle: parentAngle)
             let wedges = MenuLayout.wedges(for: angles, parentAngle: parentAngle)
+            let ancestors = ancestorNodes(center: center)
+            let showWedges = generalStore.settings.enableSelectionWedges ||
+                themeEngine.theme.drawSelectionWedges == true
 
             ZStack {
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Circle().fill(Color(kandoHex: themeEngine.theme.background)))
-                    .overlay(Circle().stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.30), radius: 26, y: 10)
+                // Kando's default theme uses a transparent canvas with a faint annular
+                // selection overlay — not a solid disk behind the entire menu.
+                if showWedges {
+                    ForEach(Array(wedges.enumerated()), id: \.offset) { index, wedge in
+                        let isHovered = items.indices.contains(index) && hoveredID == items[index].id
+                        let shape = PieSlice(
+                            startDegrees: wedge.start - 90,
+                            endDegrees: wedge.end - 90,
+                            innerRadius: 100,
+                            outerRadius: 160
+                        )
+                        shape
+                            .fill(Color.black.opacity(isHovered ? 0.10 : 0.20))
+                            .overlay {
+                                if themeEngine.theme.drawWedgeSeparators == true {
+                                    shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 0.8)
+                                }
+                            }
+                            .allowsHitTesting(false)
+                    }
+                }
 
+                // The invisible selection areas follow Kando's angular hit-testing model.
+                ForEach(Array(wedges.enumerated()), id: \.offset) { index, wedge in
+                    if items.indices.contains(index) {
+                        let item = items[index]
+                        let shape = PieSlice(
+                            startDegrees: wedge.start - 90,
+                            endDegrees: wedge.end - 90,
+                            innerRadius: innerRadius,
+                            outerRadius: outerRadius
+                        )
+                        shape
+                            .fill(Color.black.opacity(0.001))
+                            .contentShape(shape)
+                            .onHover { hovering in updateHovered(hovering, item: item, index: index) }
+                            .onTapGesture { select(item, index: index) }
+                    }
+                }
+
+                // Draw the active submenu's ancestry and the tiny grandchild markers.
+                // Kando keeps these visible while the selected submenu moves to the center.
+                ForEach(Array(ancestors.enumerated()), id: \.offset) { depth, ancestor in
+                    let nextCenter = depth + 1 < ancestors.count ? ancestors[depth + 1].center : center
+                    Path { path in
+                        path.move(to: ancestor.center)
+                        path.addLine(to: nextCenter)
+                    }
+                    .stroke(
+                        Color(kandoHex: themeEngine.theme.separator),
+                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    )
+                    .allowsHitTesting(false)
+
+                    ForEach(Array(ancestor.siblings.enumerated()), id: \.offset) { childIndex, _ in
+                        if childIndex != ancestor.selectedIndex,
+                           ancestor.angles.indices.contains(childIndex) {
+                            let radians = (ancestor.angles[childIndex] - 90) * .pi / 180
+                            Circle()
+                                .fill(Color(kandoHex: themeEngine.theme.separator))
+                                .frame(width: 15, height: 15)
+                                .position(
+                                    x: ancestor.center.x + 25 * cos(radians),
+                                    y: ancestor.center.y + 25 * sin(radians)
+                                )
+                                .allowsHitTesting(false)
+                        }
+                    }
+
+                    ZStack {
+                        Circle()
+                            .fill(Color(kandoHex: themeEngine.theme.background))
+                        Circle()
+                            .stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1)
+                        Image(systemName: Self.symbol(for: ancestor.item.icon))
+                            .font(.system(size: 25, weight: .medium))
+                            .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
+                    }
+                    .frame(width: 50, height: 50)
+                    .shadow(color: .black.opacity(0.5), radius: 5, x: 2, y: 2)
+                    .position(ancestor.center)
+                    .contentShape(Circle())
+                    .onTapGesture { goBack() }
+                    .accessibilityElement()
+                    .accessibilityLabel(ancestor.item.name)
+                    .accessibilityHint("Returns to the parent menu")
+                }
+
+                // The active menu's children are circular icon buttons, not labels placed
+                // inside large pie slices. This mirrors Kando's default theme geometry.
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    let itemWedge = wedges[index]
-                    let start = itemWedge.start - 90
-                    let end = itemWedge.end - 90
-                    let middle = itemWedge.center - 90
-                    let radians = middle * .pi / 180
-                    let labelRadius = (innerRadius + outerRadius) / 2
-                    let labelPoint = CGPoint(
-                        x: center.x + labelRadius * cos(radians),
-                        y: center.y + labelRadius * sin(radians)
+                    let angle = angles[index]
+                    let radians = (angle - 90) * .pi / 180
+                    let directionX = cos(radians)
+                    let directionY = sin(radians)
+                    let point = CGPoint(
+                        x: center.x + 100 * directionX,
+                        y: center.y + 100 * directionY
                     )
                     let isHovered = hoveredID == item.id
                     let quickSelectKey = item.type == .submenu
-                        ? item.openWorkflow?.quickSelectKey
-                        : item.selectWorkflow?.quickSelectKey
-                    let shape = PieSlice(
-                        startDegrees: start,
-                        endDegrees: end,
-                        innerRadius: innerRadius,
-                        outerRadius: outerRadius
-                    )
+                        ? (item.openWorkflow?.quickSelectKey ?? String(index + 1))
+                        : (item.selectWorkflow?.quickSelectKey ?? String(index + 1))
 
-                    shape
-                        .fill(Color(kandoHex: isHovered ? themeEngine.theme.selectedWedge : themeEngine.theme.wedge))
-                        .overlay {
-                            if generalStore.settings.enableSelectionWedges || themeEngine.theme.drawWedgeSeparators == true {
-                                shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1)
-                            }
-                        }
-                        .contentShape(shape)
-                        .onHover { hovering in
-                            withAnimation(
-                                generalStore.settings.enableMenuAnimations ? .easeOut(duration: 0.10) : nil
-                            ) {
-                                hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
-                            }
-                            if hovering {
-                                if generalStore.settings.enablePointerReactiveEffects {
-                                    if generalStore.settings.enablePointerReactiveEffects {
-            themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
-        }
-                                }
-                                runWorkflow(item.hoverWorkflow)
-                                if store.currentMenu?.hoverMode == true &&
-                                    !generalStore.settings.hoverModeNeedsConfirmation {
-                                    select(item, index: index)
-                                }
-                            }
-                        }
-                        .accessibilityElement()
-                        .accessibilityLabel(item.name)
-                        .accessibilityHint(item.type == .submenu ? "Opens submenu" : "Runs this menu item")
-                        .accessibilityAddTraits(.isButton)
-                        .onTapGesture { select(item, index: index) }
-
-                    VStack(spacing: 7) {
+                    ZStack {
+                        Circle()
+                            .fill(Color(kandoHex: isHovered ? themeEngine.theme.selectedWedge : themeEngine.theme.background))
+                        Circle()
+                            .stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1)
                         Image(systemName: Self.symbol(for: item.icon))
-                            .font(.system(size: 22, weight: .medium))
-                        Text(item.name)
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        if generalStore.settings.drawQuickSelectKey, let quickSelectKey {
-                            Text(quickSelectKey.uppercased())
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .underline(generalStore.settings.underlineQuickSelectKey)
-                                .foregroundStyle(.secondary)
-                        }
+                            .font(.system(size: 25, weight: .medium))
+                            .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
                     }
-                    .foregroundStyle(Color(kandoHex: isHovered ? themeEngine.theme.selectedText : themeEngine.theme.text))
-                    .frame(width: 82, height: 58)
-                    .position(labelPoint)
-                    .allowsHitTesting(false)
+                    .frame(width: 50, height: 50)
+                    .shadow(color: .black.opacity(0.5), radius: 5, x: 2, y: 2)
+                    .scaleEffect(isHovered ? 1.15 : 1)
+                    .position(point)
+                    .contentShape(Circle())
+                    .onHover { hovering in updateHovered(hovering, item: item, index: index) }
+                    .onTapGesture { select(item, index: index) }
+                    .accessibilityElement()
+                    .accessibilityLabel(item.name)
+                    .accessibilityHint(item.type == .submenu ? "Opens submenu" : "Runs this menu item")
+                    .accessibilityAddTraits(.isButton)
+
+                    if generalStore.settings.drawQuickSelectKey {
+                        Text(quickSelectKey.uppercased())
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
+                            .frame(width: 20, height: 20)
+                            .background(Color(kandoHex: themeEngine.theme.selectedWedge), in: Circle())
+                            .overlay(Circle().stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
+                            .shadow(color: .black.opacity(0.4), radius: 3, x: 1, y: 1)
+                            .position(
+                                x: point.x - 26 * directionX,
+                                y: point.y - 26 * directionY
+                            )
+                            .allowsHitTesting(false)
+                    }
                 }
 
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .overlay(Circle().fill(Color(kandoHex: themeEngine.theme.center)))
-                    .overlay(Circle().stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
-                    .frame(width: innerRadius * 2, height: innerRadius * 2)
-                    .overlay {
-                        VStack(spacing: 4) {
-                            Image(systemName: path.isEmpty ? "circle.grid.3x3.fill" : "arrow.uturn.backward")
-                                .font(.system(size: 21, weight: .semibold))
-                            Text(path.isEmpty ? (activeNode?.name ?? "Kando") : "Back")
-                                .font(.system(size: 10, weight: .bold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
+                // The active item is always the 100px center node. Kando's center text
+                // replaces its icon while a child is hovered.
+                ZStack {
+                    Circle()
+                        .fill(Color(kandoHex: themeEngine.theme.background))
+                    Circle()
+                        .stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1)
+                    if let hoveredItem = items.first(where: { $0.id == hoveredID }),
+                       themeEngine.theme.drawCenterText != false {
+                        Text(hoveredItem.name)
+                            .font(.system(size: 16, weight: .regular))
+                            .lineSpacing(2)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
+                            .frame(width: 90)
+                    } else if let activeNode {
+                        Image(systemName: Self.symbol(for: activeNode.icon))
+                            .font(.system(size: 48, weight: .medium))
+                            .foregroundStyle(Color(kandoHex: themeEngine.theme.text))
                     }
-                    .contentShape(Circle())
-                    .accessibilityElement()
-                    .accessibilityLabel(path.isEmpty ? (activeNode?.name ?? "Kando") : "Back")
-                    .accessibilityAddTraits(.isButton)
-                    .onHover { hovering in
-                        if hovering && generalStore.settings.enablePointerReactiveEffects {
-                            themeEngine.play(path.isEmpty ? "hoverCenter" : "hoverParent")
-                        }
+                }
+                .frame(width: 100, height: 100)
+                .shadow(color: .black.opacity(0.5), radius: 5, x: 2, y: 2)
+                .position(center)
+                .contentShape(Circle())
+                .onHover { hovering in
+                    if hovering && generalStore.settings.enablePointerReactiveEffects {
+                        themeEngine.play(path.isEmpty ? "hoverCenter" : "hoverParent")
                     }
-                    .onTapGesture { activateCenter() }
+                }
+                .onTapGesture { activateCenter() }
+                .accessibilityElement()
+                .accessibilityLabel(activeNode?.name ?? "Kando")
+                .accessibilityAddTraits(.isButton)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .focusable()
@@ -187,9 +267,7 @@ struct RadialMenuView: View {
                 hasKeyboardFocus = !keepFocus
             }
             .onMoveCommand { direction in moveSelection(direction, wedges: wedges) }
-            .onExitCommand {
-                goBack()
-            }
+            .onExitCommand { goBack() }
             .simultaneousGesture(
                 DragGesture(minimumDistance: max(1, generalStore.settings.dragThreshold), coordinateSpace: .local)
                     .onChanged { value in
@@ -226,7 +304,7 @@ struct RadialMenuView: View {
             .frame(width: 0, height: 0)
         }
         .animation(
-            generalStore.settings.enableMenuAnimations ? .spring(response: 0.22, dampingFraction: 0.84) : nil,
+            generalStore.settings.enableMenuAnimations ? .spring(response: 0.25, dampingFraction: 0.78) : nil,
             value: path
         )
         .onChange(of: store.selectedMenuIndex) { _ in
@@ -234,6 +312,63 @@ struct RadialMenuView: View {
             hoveredID = nil
             onResetSubmenus()
             themeEngine.play("openMenu")
+        }
+    }
+
+    private func ancestorNodes(center: CGPoint) -> [(item: KandoMenuItem, center: CGPoint, siblings: [KandoMenuItem], selectedIndex: Int, angles: [Double])] {
+        var result: [(item: KandoMenuItem, center: CGPoint, siblings: [KandoMenuItem], selectedIndex: Int, angles: [Double])] = []
+        var point = center
+
+        for depth in path.indices {
+            guard selectedAngles.indices.contains(depth) else { break }
+            let siblings = store.children(at: Array(path.prefix(depth)))
+            let selectedIndex = path[depth]
+            guard siblings.indices.contains(selectedIndex) else { break }
+
+            let parentBearing = depth == 0
+                ? nil
+                : (selectedAngles[depth - 1] + 180).truncatingRemainder(dividingBy: 360)
+            let angles = MenuLayout.itemAngles(for: siblings, parentAngle: parentBearing)
+            let reverseBearing = (selectedAngles[depth] + 180).truncatingRemainder(dividingBy: 360)
+            let radians = (reverseBearing - 90) * .pi / 180
+            point = CGPoint(x: point.x + 100 * cos(radians), y: point.y + 100 * sin(radians))
+
+            let parentItem = depth == 0
+                ? store.currentMenu?.root
+                : store.item(at: Array(path.prefix(depth)))
+            if let parentItem {
+                result.append((
+                    item: parentItem,
+                    center: point,
+                    siblings: siblings,
+                    selectedIndex: selectedIndex,
+                    angles: angles
+                ))
+            }
+        }
+        return result
+    }
+
+    private func updateHovered(_ hovering: Bool, item: KandoMenuItem, index: Int) {
+        if hovering {
+            let changed = hoveredID != item.id
+            withAnimation(
+                generalStore.settings.enableMenuAnimations ? .easeOut(duration: 0.10) : nil
+            ) {
+                hoveredID = item.id
+            }
+            if changed {
+                if generalStore.settings.enablePointerReactiveEffects {
+                    themeEngine.play(item.type == .submenu ? "hoverSubmenu" : "hoverButton")
+                }
+                runWorkflow(item.hoverWorkflow)
+                if store.currentMenu?.hoverMode == true &&
+                    !generalStore.settings.hoverModeNeedsConfirmation {
+                    select(item, index: index)
+                }
+            }
+        } else if hoveredID == item.id {
+            hoveredID = nil
         }
     }
 
