@@ -1,30 +1,44 @@
 import Carbon
 import Foundation
 
-/// Registers a system-wide shortcut through Carbon's hot-key API.
+/// Registers all configured menu shortcuts with Carbon. One registration is kept per
+/// unique chord; AppDelegate uses the returned slot to cycle menus sharing that chord.
 final class GlobalHotKey {
-    var handler: (@MainActor () -> Void)?
-    private var hotKeyRef: EventHotKeyRef?
+    var handler: (@MainActor (Int) -> Void)?
+    private var hotKeyRefs: [EventHotKeyRef] = []
     private var eventHandlerRef: EventHandlerRef?
 
-    func register(shortcut: String = "Control+Space") {
+    func register(shortcuts: [String]) {
         unregister()
-        let parsed = Self.parse(shortcut)
-        guard let keyCode = parsed.keyCode else { return }
+        guard !shortcuts.isEmpty else { return }
 
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
         )
         let userData = Unmanaged.passUnretained(self).toOpaque()
-        let callback: EventHandlerUPP = { _, _, userData in
-            guard let userData else { return noErr }
+        let callback: EventHandlerUPP = { _, event, userData in
+            guard let event, let userData else { return noErr }
+            var receivedID = EventHotKeyID()
+            let status = GetEventParameter(
+                event,
+                EventParamName(kEventParamDirectObject),
+                EventParamType(typeEventHotKeyID),
+                nil,
+                UInt32(MemoryLayout<EventHotKeyID>.size),
+                nil,
+                &receivedID
+            )
+            guard status == noErr, receivedID.signature == OSType(0x4B414E44), receivedID.id > 0 else {
+                return noErr
+            }
             let manager = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
-            Task { @MainActor in manager.handler?() }
+            let slot = Int(receivedID.id - 1)
+            Task { @MainActor in manager.handler?(slot) }
             return noErr
         }
 
-        let handlerStatus = InstallEventHandler(
+        let status = InstallEventHandler(
             GetApplicationEventTarget(),
             callback,
             1,
@@ -32,36 +46,43 @@ final class GlobalHotKey {
             userData,
             &eventHandlerRef
         )
-        guard handlerStatus == noErr else { return }
+        guard status == noErr else { return }
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x4B414E44), id: 1)
-        let registrationStatus = RegisterEventHotKey(
-            keyCode,
-            parsed.modifiers,
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef
-        )
-        if registrationStatus != noErr { unregister() }
+        for (index, shortcut) in shortcuts.enumerated() {
+            let parsed = Self.parse(shortcut)
+            guard let keyCode = parsed.keyCode else { continue }
+            let id = EventHotKeyID(signature: OSType(0x4B414E44), id: UInt32(index + 1))
+            var ref: EventHotKeyRef?
+            let result = RegisterEventHotKey(
+                keyCode,
+                parsed.modifiers,
+                id,
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if result == noErr, let ref { hotKeyRefs.append(ref) }
+        }
     }
 
     func unregister() {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        for ref in hotKeyRefs { UnregisterEventHotKey(ref) }
+        hotKeyRefs.removeAll()
         if let eventHandlerRef { RemoveEventHandler(eventHandlerRef) }
-        hotKeyRef = nil
         eventHandlerRef = nil
     }
 
     private static func parse(_ shortcut: String) -> (keyCode: UInt32?, modifiers: UInt32) {
-        let parts = shortcut.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let parts = shortcut.split(separator: "+").map {
+            $0.trimmingCharacters(in: .whitespaces).lowercased()
+        }
         guard let key = parts.last, !parts.isEmpty else { return (nil, 0) }
 
         var modifiers: UInt32 = 0
         for modifier in parts.dropLast() {
             switch modifier {
             case "control", "ctrl": modifiers |= UInt32(controlKey)
-            case "command", "cmd", "super": modifiers |= UInt32(cmdKey)
+            case "command", "cmd", "super", "meta": modifiers |= UInt32(cmdKey)
             case "shift": modifiers |= UInt32(shiftKey)
             case "option", "alt": modifiers |= UInt32(optionKey)
             default: break
