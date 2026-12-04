@@ -66,6 +66,9 @@ struct RadialMenuView: View {
                         y: center.y + labelRadius * sin(radians)
                     )
                     let isHovered = hoveredID == item.id
+                    let quickSelectKey = item.type == .submenu
+                        ? item.openWorkflow?.quickSelectKey
+                        : item.selectWorkflow?.quickSelectKey
                     let shape = PieSlice(
                         startDegrees: start,
                         endDegrees: end,
@@ -75,7 +78,11 @@ struct RadialMenuView: View {
 
                     shape
                         .fill(Color(kandoHex: isHovered ? themeEngine.theme.selectedWedge : themeEngine.theme.wedge))
-                        .overlay(shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1))
+                        .overlay {
+                            if generalStore.settings.enableSelectionWedges || themeEngine.theme.drawWedgeSeparators == true {
+                                shape.stroke(Color(kandoHex: themeEngine.theme.separator), lineWidth: 1)
+                            }
+                        }
                         .contentShape(shape)
                         .onHover { hovering in
                             withAnimation(
@@ -109,6 +116,12 @@ struct RadialMenuView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                        if generalStore.settings.drawQuickSelectKey, let quickSelectKey {
+                            Text(quickSelectKey.uppercased())
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .underline(generalStore.settings.underlineQuickSelectKey)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .foregroundStyle(Color(kandoHex: isHovered ? themeEngine.theme.selectedText : themeEngine.theme.text))
                     .frame(width: 82, height: 58)
