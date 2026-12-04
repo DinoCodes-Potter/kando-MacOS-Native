@@ -20,6 +20,8 @@ fi
 
 mkdir -p "$APP_DIR/Contents/MacOS"
 cp "$EXECUTABLE" "$APP_DIR/Contents/MacOS/KandoNative"
+/usr/bin/lipo -verify_arch arm64 "$APP_DIR/Contents/MacOS/KandoNative"
+printf 'APPL????' > "$APP_DIR/Contents/PkgInfo"
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -34,6 +36,10 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <string>Kando Native</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>
@@ -45,4 +51,5 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_DIR"
-echo "Created: $APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+echo "Created arm64 app bundle: $APP_DIR"
