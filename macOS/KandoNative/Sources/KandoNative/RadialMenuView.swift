@@ -19,10 +19,20 @@ struct RadialMenuView: View {
 
     private var items: [KandoMenuItem] { activeNode?.children ?? [] }
 
+    private var parentAngle: Double? {
+        guard let selectedIndex = path.last else { return nil }
+        let parentPath = Array(path.dropLast())
+        let siblings = store.children(at: parentPath)
+        guard siblings.indices.contains(selectedIndex) else { return nil }
+        let selectedBearing = MenuLayout.itemAngles(for: siblings)[selectedIndex]
+        return (selectedBearing + 180).truncatingRemainder(dividingBy: 360)
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
-            let step = items.isEmpty ? 0 : 360.0 / Double(items.count)
+            let angles = MenuLayout.itemAngles(for: items, parentAngle: parentAngle)
+            let wedges = MenuLayout.wedges(for: angles, parentAngle: parentAngle)
 
             ZStack {
                 Circle()
@@ -31,9 +41,10 @@ struct RadialMenuView: View {
                     .shadow(color: .black.opacity(0.30), radius: 26, y: 10)
 
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    let start = -90.0 + Double(index) * step
-                    let end = start + step
-                    let middle = (start + end) / 2
+                    let itemWedge = wedges[index]
+                    let start = itemWedge.start - 90
+                    let end = itemWedge.end - 90
+                    let middle = itemWedge.center - 90
                     let radians = middle * .pi / 180
                     let labelRadius = (innerRadius + outerRadius) / 2
                     let labelPoint = CGPoint(
@@ -41,14 +52,21 @@ struct RadialMenuView: View {
                         y: center.y + labelRadius * sin(radians)
                     )
                     let isHovered = hoveredID == item.id
-                    let wedge = PieSlice(startDegrees: start, endDegrees: end, innerRadius: innerRadius, outerRadius: outerRadius)
+                    let shape = PieSlice(
+                        startDegrees: start,
+                        endDegrees: end,
+                        innerRadius: innerRadius,
+                        outerRadius: outerRadius
+                    )
 
-                    wedge
+                    shape
                         .fill(isHovered ? Color.accentColor.opacity(0.92) : Color.primary.opacity(0.075))
-                        .overlay(wedge.stroke(.primary.opacity(0.13), lineWidth: 1))
-                        .contentShape(wedge)
+                        .overlay(shape.stroke(.primary.opacity(0.13), lineWidth: 1))
+                        .contentShape(shape)
                         .onHover { hovering in
-                            hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
+                            withAnimation(.easeOut(duration: 0.10)) {
+                                hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)
+                            }
                         }
                         .onTapGesture { select(item, index: index) }
 
@@ -84,39 +102,47 @@ struct RadialMenuView: View {
                     .onTapGesture { activateCenter() }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 2, coordinateSpace: .local)
-                        .onChanged { value in
-                            if dragStart == nil { dragStart = value.startLocation }
-                            guard let start = dragStart,
-                                  hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
-                                  let index = itemIndex(at: value.location, center: center, count: items.count) else { return }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .local)
+                    .onChanged { value in
+                        if dragStart == nil { dragStart = value.startLocation }
+                        guard let start = dragStart,
+                              hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
+                              let index = itemIndex(at: value.location, center: center, wedges: wedges),
+                              items.indices.contains(index) else { return }
+                        withAnimation(.easeOut(duration: 0.08)) {
                             hoveredID = items[index].id
                         }
-                        .onEnded { value in
-                            defer { dragStart = nil }
-                            guard let start = dragStart,
-                                  hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
-                                  let index = itemIndex(at: value.location, center: center, count: items.count),
-                                  items.indices.contains(index) else { return }
-                            select(items[index], index: index)
-                        }
-                )
+                    }
+                    .onEnded { value in
+                        defer { dragStart = nil }
+                        guard let start = dragStart,
+                              hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
+                              let index = itemIndex(at: value.location, center: center, wedges: wedges),
+                              items.indices.contains(index) else { return }
+                        select(items[index], index: index)
+                    }
+            )
         }
         .frame(width: 440, height: 440)
         .padding(12)
-        .onChange(of: store.selectedMenuIndex) { _ in path = [] }
+        .animation(.spring(response: 0.22, dampingFraction: 0.84), value: path)
+        .onChange(of: store.selectedMenuIndex) { _ in
+            path = []
+            hoveredID = nil
+        }
     }
 
-    private func itemIndex(at point: CGPoint, center: CGPoint, count: Int) -> Int? {
-        guard count > 0 else { return nil }
+    private func itemIndex(at point: CGPoint, center: CGPoint, wedges: [MenuWedge]) -> Int? {
         let dx = point.x - center.x
         let dy = point.y - center.y
         let distance = hypot(dx, dy)
         guard distance >= innerRadius, distance <= outerRadius else { return nil }
-        let degrees = atan2(dy, dx) * 180 / .pi
-        let normalized = (degrees + 90 + 360).truncatingRemainder(dividingBy: 360)
-        return min(count - 1, Int(normalized / (360.0 / Double(count))))
+
+        // Convert screen coordinates back into Kando's convention: 0° at the top.
+        let screenAngle = atan2(dy, dx) * 180 / .pi
+        let kandoAngle = (screenAngle + 90 + 360).truncatingRemainder(dividingBy: 360)
+        return wedges.first(where: { $0.contains(kandoAngle) })?.index
     }
 
     private func select(_ item: KandoMenuItem, index: Int) {
@@ -136,13 +162,9 @@ struct RadialMenuView: View {
         if !path.isEmpty {
             path.removeLast()
             hoveredID = nil
-        } else {
-            if activeNode?.activateWorkflow?.actions.contains(where: { $0.type == "close-submenu" }) == true, !path.isEmpty {
-                path.removeLast()
-                return
-            }
-            if ActionExecutor.run(activeNode?.activateWorkflow, store: store) { onClose() }
+            return
         }
+        if ActionExecutor.run(activeNode?.activateWorkflow, store: store) { onClose() }
     }
 
     private static func symbol(for icon: String) -> String {
