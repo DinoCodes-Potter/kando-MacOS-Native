@@ -15,9 +15,11 @@ final class RadialMenuPanel: NSPanel {
         hidesOnDeactivate = false
         isMovable = false
         becomesKeyOnlyIfNeeded = false
-        contentView = NSHostingView(rootView: RadialMenuView(store: MenuStore.shared) { [weak self] in
-            self?.close()
-        })
+        contentView = NSHostingView(rootView: RadialMenuView(
+            store: MenuStore.shared,
+            isPanelVisible: { [weak self] in self?.isVisible == true },
+            onClose: { [weak self] in self?.close() }
+        ))
         setAccessibilityLabel("Kando radial menu")
         setAccessibilityRole(.window)
     }
@@ -50,10 +52,11 @@ final class RadialMenuPanel: NSPanel {
 
         setFrame(NSRect(origin: origin, size: NSSize(width: width, height: height)), display: false)
         orderFrontRegardless()
+        makeKey()
     }
 
     override func close() {
-        NativeThemeSoundEngine.shared.play("close")
+        if isVisible { NativeThemeSoundEngine.shared.play("close") }
         super.close()
     }
 
