@@ -41,7 +41,7 @@ enum ActionExecutor {
                         // The inhibition is acquired once above and released in defer.
                         break
                     default:
-                        try await execute(action, store: store, context: context)
+                        try await execute(action, context: context)
                     }
                 } catch {
                     store.statusMessage = "Action failed: \(error.localizedDescription)"
@@ -52,7 +52,6 @@ enum ActionExecutor {
 
     private static func execute(
         _ action: KandoAction,
-        store: MenuStore,
         context: NativeWindowContext
     ) async throws {
         switch action.type {
@@ -147,12 +146,13 @@ enum ActionExecutor {
             try await socket.send(.string(resolvePlaceholders(action.message ?? "", context: context)))
 
         case "send-tcp-message":
-            guard let host = action.host, let portValue = action.port,
+            guard let rawHost = action.host, !rawHost.isEmpty, let portValue = action.port,
                   (1...65_535).contains(portValue),
                   let port = NWEndpoint.Port(rawValue: UInt16(portValue)) else {
                 throw ActionError.invalidTCPDestination
             }
-            var payload = resolvePlaceholders(action.message ?? "")
+            let host = resolvePlaceholders(rawHost, context: context)
+            var payload = resolvePlaceholders(action.message ?? "", context: context)
             if action.appendNewline == true { payload += "\r\n" }
             try await sendTCP(host: host, port: port, payload: payload)
 
