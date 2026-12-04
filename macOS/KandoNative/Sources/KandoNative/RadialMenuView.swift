@@ -5,6 +5,7 @@ import SwiftUI
 struct RadialMenuView: View {
     @ObservedObject var store: MenuStore
     @ObservedObject private var themeEngine = NativeThemeSoundEngine.shared
+    @StateObject private var gamepad = NativeGamepadManager()
     let onClose: () -> Void
 
     @State private var path: [Int] = []
@@ -119,7 +120,31 @@ struct RadialMenuView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .focusable()
             .focused($hasKeyboardFocus)
-            .onAppear { hasKeyboardFocus = true }
+            .onAppear {
+                hasKeyboardFocus = true
+                gamepad.start()
+                gamepad.onDirection = { x, y in
+                    guard hypot(x, y) > 0.25 else { return }
+                    let angle = (atan2(x, y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+                    moveSelection(toAngle: angle, wedges: wedges)
+                }
+                gamepad.onPrimary = {
+                    if let index = items.firstIndex(where: { $0.id == hoveredID }) {
+                        select(items[index], index: index)
+                    } else {
+                        activateCenter()
+                    }
+                }
+                gamepad.onSecondary = {
+                    if !path.isEmpty {
+                        path.removeLast()
+                        hoveredID = nil
+                    } else {
+                        onClose()
+                    }
+                }
+            }
+            .onDisappear { gamepad.stop() }
             .onMoveCommand { direction in moveSelection(direction, wedges: wedges) }
             .onExitCommand {
                 if !path.isEmpty {
@@ -222,19 +247,23 @@ struct RadialMenuView: View {
     }
 
     private func moveSelection(_ direction: MoveCommandDirection, wedges: [MenuWedge]) {
-        guard !items.isEmpty else { return }
         let directionAngle: Double
         switch direction {
-        case .up: directionAngle = 270
-        case .right: directionAngle = 0
-        case .down: directionAngle = 90
-        case .left: directionAngle = 180
+        case .up: directionAngle = 0
+        case .right: directionAngle = 90
+        case .down: directionAngle = 180
+        case .left: directionAngle = 270
         @unknown default: return
         }
+        moveSelection(toAngle: directionAngle, wedges: wedges)
+    }
 
-        guard let candidate = wedges.min(by: {
-            angularDistance($0.center, directionAngle) < angularDistance($1.center, directionAngle)
-        }), items.indices.contains(candidate.index) else { return }
+    private func moveSelection(toAngle angle: Double, wedges: [MenuWedge]) {
+        guard !items.isEmpty,
+              let candidate = wedges.min(by: {
+                  angularDistance($0.center, angle) < angularDistance($1.center, angle)
+              }),
+              items.indices.contains(candidate.index) else { return }
         hoveredID = items[candidate.index].id
         themeEngine.play("hover")
     }
