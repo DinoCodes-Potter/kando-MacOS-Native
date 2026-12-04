@@ -32,6 +32,8 @@ open "build/Kando Native.app"
 
 The build script creates `build/Kando Native.app` and `dist/Kando-Native-arm64.dmg`. Without a signing identity it uses an ad-hoc signature. For Developer ID signing and notarization, set `CODESIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` in the build environment. Never store these credentials in the repository.
 
+**Verification status:** the macOS Actions workflow is configured to run tests and packaging, but the observed runs for this branch have been cancelled before any job step starts. There is no verified app build or downloadable CI artifact yet. Do not treat the branch as release-ready until a run completes successfully and the app is exercised on a real Mac.
+
 ## Theme and sound manifests
 
 Menu palette themes are JSON files in:
