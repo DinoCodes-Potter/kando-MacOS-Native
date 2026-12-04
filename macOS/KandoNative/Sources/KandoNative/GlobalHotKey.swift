@@ -3,7 +3,7 @@ import Foundation
 
 /// Registers a system-wide shortcut through Carbon's hot-key API.
 final class GlobalHotKey {
-    var handler: (() -> Void)?
+    var handler: (@MainActor () -> Void)?
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
@@ -20,7 +20,7 @@ final class GlobalHotKey {
         let callback: EventHandlerUPP = { _, _, userData in
             guard let userData else { return noErr }
             let manager = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
-            DispatchQueue.main.async { manager.handler?() }
+            Task { @MainActor in manager.handler?() }
             return noErr
         }
 
