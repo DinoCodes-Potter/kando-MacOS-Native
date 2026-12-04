@@ -26,7 +26,7 @@ jobs:
         run: swift --version
       - name: Run native compatibility tests
         working-directory: macOS/KandoNative
-        run: swift test
+        run: swift test --triple arm64-apple-macosx13.0
       - name: Build and package native app
         working-directory: macOS/KandoNative
         run: bash scripts/build-app.sh
