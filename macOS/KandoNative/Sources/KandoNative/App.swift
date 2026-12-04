@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleShortcut(slot: Int) {
         guard shortcutMenuIndices.indices.contains(slot),
-              let first = shortcutMenuIndices[slot].first else { return }
+              !shortcutMenuIndices[slot].isEmpty else { return }
 
         let store = MenuStore.shared
         let context = MacOSAccessibility.currentContext()
