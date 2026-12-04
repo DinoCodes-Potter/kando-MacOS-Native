@@ -156,17 +156,25 @@ final class MenuStore: ObservableObject {
         save()
     }
 
-    func setMenuCondition(appName: String? = nil, windowName: String? = nil) {
+    func setAppCondition(_ value: String) {
         updateCurrentMenu { menu in
-            let current = menu.conditions
-            let app = appName ?? current?.appName
-            let window = windowName ?? current?.windowName
-            let area = current?.screenArea
-            if app == nil && window == nil && area == nil {
-                menu.conditions = nil
-            } else {
-                menu.conditions = KandoMenuConditions(windowName: window, appName: app, screenArea: area)
-            }
+            let app = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            let window = menu.conditions?.windowName
+            let area = menu.conditions?.screenArea
+            menu.conditions = (app == nil && window == nil && area == nil)
+                ? nil
+                : KandoMenuConditions(windowName: window, appName: app, screenArea: area)
+        }
+    }
+
+    func setWindowCondition(_ value: String) {
+        updateCurrentMenu { menu in
+            let window = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            let app = menu.conditions?.appName
+            let area = menu.conditions?.screenArea
+            menu.conditions = (app == nil && window == nil && area == nil)
+                ? nil
+                : KandoMenuConditions(windowName: window, appName: app, screenArea: area)
         }
     }
 
