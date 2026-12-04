@@ -102,7 +102,7 @@ enum ActionExecutor {
                 case .ready:
                     connection.send(content: Data(payload.utf8), completion: .contentProcessed { _ in connection.cancel() })
                 case .failed(let error):
-                    Task { @MainActor in store.statusMessage = "TCP action failed: \\(error.localizedDescription)" }
+                    Task { @MainActor in store.statusMessage = "TCP action failed: \(error.localizedDescription)" }
                     connection.cancel()
                 case .cancelled:
                     break
