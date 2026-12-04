@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 struct NativeSettingsView: View {
     @ObservedObject private var store = MenuStore.shared
     @State private var selectedPath: [Int] = []
