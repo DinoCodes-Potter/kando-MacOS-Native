@@ -1,45 +1,70 @@
 import AppKit
 import SwiftUI
 
-/// Small lifecycle-managed local event tap used only while the radial menu view exists.
-/// It keeps scroll-wheel and quick-select handling native and avoids polling.
+/// Routes scroll and quick-select events only while the radial panel is the active visible window.
 struct NativeInputMonitor: NSViewRepresentable {
+    var isActive: () -> Bool
     var onScroll: (CGFloat) -> Void
     var onKeyDown: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onScroll: onScroll, onKeyDown: onKeyDown)
+        Coordinator(isActive: isActive, onScroll: onScroll, onKeyDown: onKeyDown)
     }
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
+        context.coordinator.attach(to: view)
         context.coordinator.install()
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.isActive = isActive
         context.coordinator.onScroll = onScroll
         context.coordinator.onKeyDown = onKeyDown
     }
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
         coordinator.uninstall()
+        coordinator.detach()
     }
 
     final class Coordinator {
+        var isActive: () -> Bool
         var onScroll: (CGFloat) -> Void
         var onKeyDown: (String) -> Void
+        private weak var hostView: NSView?
         private var monitor: Any?
 
-        init(onScroll: @escaping (CGFloat) -> Void, onKeyDown: @escaping (String) -> Void) {
+        init(
+            isActive: @escaping () -> Bool,
+            onScroll: @escaping (CGFloat) -> Void,
+            onKeyDown: @escaping (String) -> Void
+        ) {
+            self.isActive = isActive
             self.onScroll = onScroll
             self.onKeyDown = onKeyDown
+        }
+
+        func attach(to view: NSView) {
+            hostView = view
+        }
+
+        func detach() {
+            hostView = nil
         }
 
         func install() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown]) { [weak self] event in
-                guard let self else { return event }
+                guard let self,
+                      self.isActive(),
+                      let panelWindow = self.hostView?.window,
+                      panelWindow.isVisible,
+                      event.window === panelWindow else {
+                    return event
+                }
+
                 switch event.type {
                 case .scrollWheel:
                     self.onScroll(event.scrollingDeltaY)
