@@ -40,6 +40,7 @@ struct KandoAction: Codable, Hashable {
         case "send-websocket-message": url = value
         case "send-tcp-message": host = value
         case "focus-window": appName = value
+        case "focus-window": appName = value
         case "send-websocket-message": url = value
         case "send-tcp-message": host = value; port = 23; appendNewline = false
         case "delay": duration = Double(value)
@@ -58,6 +59,7 @@ struct KandoAction: Codable, Hashable {
         case "simulate-hotkey": return hotkey ?? ""
         case "send-websocket-message": return url ?? ""
         case "send-tcp-message": return host ?? ""
+        case "focus-window": return appName ?? ""
         case "focus-window": return appName ?? ""
         case "send-websocket-message": return url ?? ""
         case "send-tcp-message": return host ?? ""
