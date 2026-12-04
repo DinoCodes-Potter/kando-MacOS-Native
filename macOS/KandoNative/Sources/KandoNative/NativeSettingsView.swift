@@ -41,7 +41,7 @@ struct NativeSettingsView: View {
         .onChange(of: store.selectedMenuIndex) { _ in selectedPath = [] }
         .onAppear {
             accessibilityTrusted = MacOSAccessibility.isTrusted()
-            themeEngine.setSoundVolume(NativeGeneralSettingsStore.shared.settings.soundVolume)
+            themeEngine.applyGeneralSettings(NativeGeneralSettingsStore.shared.settings)
         }
     }
 
@@ -148,8 +148,11 @@ struct NativeSettingsView: View {
     private var appearanceSection: some View {
         Section("Appearance and sound") {
             Picker("Menu theme", selection: Binding(
-                get: { themeEngine.theme.id },
-                set: { themeEngine.selectTheme($0) }
+                get: { NativeGeneralSettingsStore.shared.settings.menuTheme },
+                set: { value in
+                    NativeGeneralSettingsStore.shared.update { $0.menuTheme = value }
+                    themeEngine.selectTheme(value)
+                }
             )) {
                 ForEach(themeEngine.availableThemes) { theme in
                     Text(theme.name).tag(theme.id)
@@ -157,7 +160,7 @@ struct NativeSettingsView: View {
             }
 
             Picker("Sound theme", selection: Binding(
-                get: { themeEngine.soundTheme?.id ?? "none" },
+                get: { NativeGeneralSettingsStore.shared.settings.soundTheme },
                 set: { themeEngine.selectSoundTheme($0 == "none" ? nil : $0) }
             )) {
                 Text("No sounds").tag("none")
@@ -169,10 +172,10 @@ struct NativeSettingsView: View {
             HStack {
                 Text("Sound volume")
                 Slider(value: Binding(
-                    get: { themeEngine.soundVolume },
+                    get: { NativeGeneralSettingsStore.shared.settings.soundVolume },
                     set: { themeEngine.setSoundVolume($0) }
                 ), in: 0...1)
-                Text("\(Int(themeEngine.soundVolume * 100))%")
+                Text("\(Int(NativeGeneralSettingsStore.shared.settings.soundVolume * 100))%")
                     .monospacedDigit()
                     .frame(width: 42, alignment: .trailing)
             }
