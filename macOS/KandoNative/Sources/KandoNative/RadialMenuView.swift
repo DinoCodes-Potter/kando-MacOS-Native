@@ -150,6 +150,7 @@ struct RadialMenuView: View {
                 if !path.isEmpty {
                     path.removeLast()
                     hoveredID = nil
+                    themeEngine.play("back")
                 } else {
                     onClose()
                 }
@@ -221,6 +222,7 @@ struct RadialMenuView: View {
         if !path.isEmpty {
             path.removeLast()
             hoveredID = nil
+            themeEngine.play("back")
             return
         }
         runWorkflow(activeNode?.activateWorkflow)
