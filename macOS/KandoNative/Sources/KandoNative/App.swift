@@ -79,8 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let choices = store.matchingMenuIndexes(in: indices.filter { $0 >= 0 }, context: context)
         guard let firstMatch = choices.first else { return }
 
+        let behaviour = NativeGeneralSettingsStore.shared.settings.sameShortcutBehavior
         if menuPanel.isVisible, choices.contains(store.selectedMenuIndex) {
-            let behaviour = NativeGeneralSettingsStore.shared.settings.sameShortcutBehavior
             switch behaviour {
             case "nothing":
                 return
@@ -88,18 +88,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 menuPanel.close()
                 return
             case "re-open":
+                // Re-show the same menu at the current pointer/display location.
                 menuPanel.close()
-                store.selectedMenuIndex = firstMatch
                 menuPanel.show()
                 return
             case "cycle-from-first", "cycle-from-recent":
                 guard choices.count > 1,
                       let currentPosition = choices.firstIndex(of: store.selectedMenuIndex) else {
-                    if behaviour == "cycle-from-first" {
-                        store.selectedMenuIndex = firstMatch
-                    } else {
-                        menuPanel.close()
-                    }
                     return
                 }
                 store.selectedMenuIndex = choices[(currentPosition + 1) % choices.count]
@@ -109,7 +104,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        store.selectedMenuIndex = firstMatch
+        if behaviour == "cycle-from-recent",
+           !menuPanel.isVisible,
+           let recent = choices.firstIndex(of: store.selectedMenuIndex),
+           choices.count > 1 {
+            store.selectedMenuIndex = choices[(recent + 1) % choices.count]
+        } else {
+            store.selectedMenuIndex = firstMatch
+        }
         if !menuPanel.isVisible { menuPanel.show() }
     }
 
@@ -125,6 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: "Open Radial Menu", action: #selector(toggleMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        let shortcutTitle = MenuStore.shared.shortcutsManuallyDisabled
+            ? "Enable All Shortcuts"
+            : "Disable All Shortcuts"
+        menu.addItem(NSMenuItem(title: shortcutTitle, action: #selector(toggleShortcuts), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Kando Native", action: #selector(quit), keyEquivalent: "q"))
         for item in menu.items { item.target = self }
@@ -138,6 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if MenuStore.shared.currentMenu != nil {
             menuPanel.show()
         }
+    }
+
+    @objc private func toggleShortcuts() {
+        MenuStore.shared.toggleManualShortcutInhibition()
     }
 
     @objc private func openSettings() {
