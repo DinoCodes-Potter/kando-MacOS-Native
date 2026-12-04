@@ -16,6 +16,8 @@ enum ActionExecutor {
         guard let actions = workflow?.actions, !actions.isEmpty else { return }
 
         Task { @MainActor in
+            // Read Accessibility state and pointer coordinates once per workflow, not once per action.
+            let context = MacOSAccessibility.currentContext()
             let shouldInhibitShortcuts = actions.contains { $0.type == "inhibit-shortcuts" }
             if shouldInhibitShortcuts { store.beginShortcutInhibition() }
             defer {
@@ -39,7 +41,7 @@ enum ActionExecutor {
                         // The inhibition is acquired once above and released in defer.
                         break
                     default:
-                        try await execute(action, store: store)
+                        try await execute(action, store: store, context: context)
                     }
                 } catch {
                     store.statusMessage = "Action failed: \(error.localizedDescription)"
@@ -48,21 +50,25 @@ enum ActionExecutor {
         }
     }
 
-    private static func execute(_ action: KandoAction, store: MenuStore) async throws {
+    private static func execute(
+        _ action: KandoAction,
+        store: MenuStore,
+        context: NativeWindowContext
+    ) async throws {
         switch action.type {
         case "open-uri":
             guard let raw = action.uri else { return }
-            let resolved = resolvePlaceholders(raw)
+            let resolved = resolvePlaceholders(raw, context: context)
             guard let url = URL(string: resolved) else { throw ActionError.invalidURL(resolved) }
             NSWorkspace.shared.open(url)
 
         case "open-file":
             guard let rawPath = action.path, !rawPath.isEmpty else { return }
-            NSWorkspace.shared.open(URL(fileURLWithPath: resolvePlaceholders(rawPath)))
+            NSWorkspace.shared.open(URL(fileURLWithPath: resolvePlaceholders(rawPath, context: context)))
 
         case "execute-command":
             guard let command = action.command, !command.isEmpty else { return }
-            let resolvedCommand = resolvePlaceholders(command)
+            let resolvedCommand = resolvePlaceholders(command, context: context)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
             process.arguments = ["-lc", resolvedCommand]
@@ -97,7 +103,7 @@ enum ActionExecutor {
 
         case "set-clipboard":
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(resolvePlaceholders(action.text ?? ""), forType: .string)
+            NSPasteboard.general.setString(resolvePlaceholders(action.text ?? "", context: context), forType: .string)
 
         case "open-settings":
             NSApp.activate(ignoringOtherApps: true)
@@ -132,13 +138,13 @@ enum ActionExecutor {
             }
 
         case "send-websocket-message":
-            guard let rawURL = action.url, let url = URL(string: resolvePlaceholders(rawURL)) else {
+            guard let rawURL = action.url, let url = URL(string: resolvePlaceholders(rawURL, context: context)) else {
                 throw ActionError.invalidURL(action.url ?? "")
             }
             let socket = URLSession.shared.webSocketTask(with: url)
             socket.resume()
             defer { socket.cancel(with: .normalClosure, reason: nil) }
-            try await socket.send(.string(resolvePlaceholders(action.message ?? "")))
+            try await socket.send(.string(resolvePlaceholders(action.message ?? "", context: context)))
 
         case "send-tcp-message":
             guard let host = action.host, let portValue = action.port,
@@ -196,8 +202,7 @@ enum ActionExecutor {
         }
     }
 
-    private static func resolvePlaceholders(_ value: String) -> String {
-        let context = MacOSAccessibility.currentContext()
+    private static func resolvePlaceholders(_ value: String, context: NativeWindowContext) -> String {
         return value
             .replacingOccurrences(of: "{{app_name}}", with: context.appName)
             .replacingOccurrences(of: "{{window_name}}", with: context.windowName)
