@@ -46,4 +46,4 @@ A checked item means implemented and verified on a macOS runner or device. Sourc
 
 ## Current status
 
-This is an active native port, not yet a feature-complete or verified Kando replacement. Do not describe it as finished until all remaining items are implemented and checked by macOS CI and behavioural testing on hardware.
+This is an active native port, not yet a feature-complete or verified Kando replacement. GitHub Actions runs observed for this branch are cancelled before executing any job steps, so there is currently no compiler/test result or built app artifact to validate. Do not describe it as finished until remaining work is implemented, a macOS CI run passes, and behaviour is tested on Apple Silicon hardware.
