@@ -8,9 +8,7 @@ final class MenuStore: ObservableObject {
     static let shared = MenuStore()
 
     @Published var document: KandoDocument
-    @Published var selectedMenuIndex = 0 {
-        didSet { onShortcutChange?() }
-    }
+    @Published var selectedMenuIndex = 0
     @Published var statusMessage = ""
     var onShortcutChange: (() -> Void)?
 
