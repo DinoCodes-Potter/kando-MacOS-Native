@@ -246,7 +246,11 @@ enum ActionExecutor {
     private static func keyCode(for key: String) -> CGKeyCode? {
         let keys: [String: CGKeyCode] = [
             "space": 49, "return": 36, "enter": 36, "tab": 48, "escape": 53, "esc": 53,
-            "delete": 51, "backspace": 51, "left": 123, "right": 124, "down": 125, "up": 126,
+            "delete": 51, "backspace": 51, "capslock": 57, "shift": 56, "leftshift": 56, "rightshift": 60,
+            "control": 59, "ctrl": 59, "leftcontrol": 59, "rightcontrol": 62,
+            "option": 58, "alt": 58, "leftalt": 58, "rightalt": 61,
+            "command": 55, "cmd": 55, "meta": 55, "leftmeta": 55, "rightmeta": 54,
+            "fn": 63, "left": 123, "right": 124, "down": 125, "up": 126,
             "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
             "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
             "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29,
