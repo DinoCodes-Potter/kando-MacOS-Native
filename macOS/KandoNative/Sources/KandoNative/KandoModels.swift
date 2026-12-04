@@ -37,6 +37,8 @@ struct KandoAction: Codable, Hashable {
         case "set-clipboard": text = value
         case "open-menu": menu = value
         case "simulate-hotkey": hotkey = value
+        case "send-websocket-message": url = value
+        case "send-tcp-message": host = value
         case "focus-window": appName = value
         case "send-websocket-message": url = value
         case "send-tcp-message": host = value; port = 23; appendNewline = false
@@ -54,6 +56,8 @@ struct KandoAction: Codable, Hashable {
         case "set-clipboard": return text ?? ""
         case "open-menu": return menu ?? ""
         case "simulate-hotkey": return hotkey ?? ""
+        case "send-websocket-message": return url ?? ""
+        case "send-tcp-message": return host ?? ""
         case "focus-window": return appName ?? ""
         case "send-websocket-message": return url ?? ""
         case "send-tcp-message": return host ?? ""
