@@ -154,16 +154,31 @@ final class NativeThemeSoundEngine: ObservableObject {
             soundTheme = nil
             UserDefaults.standard.removeObject(forKey: "KandoNative.soundTheme")
             players.removeAll()
+            NativeGeneralSettingsStore.shared.update { $0.soundTheme = "none" }
             return
         }
         soundTheme = availableSoundThemes.first(where: { $0.id == id })
         UserDefaults.standard.set(soundTheme?.id, forKey: "KandoNative.soundTheme")
+        NativeGeneralSettingsStore.shared.update { $0.soundTheme = id }
         players.removeAll()
     }
 
     func setSoundVolume(_ value: Double) {
         soundVolume = min(max(value, 0), 1)
         UserDefaults.standard.set(soundVolume, forKey: "KandoNative.soundVolume")
+        NativeGeneralSettingsStore.shared.update { $0.soundVolume = soundVolume }
+    }
+
+    func applyGeneralSettings(_ settings: NativeGeneralSettings) {
+        soundVolume = min(max(settings.soundVolume, 0), 1)
+        if settings.soundTheme == "none" {
+            soundTheme = nil
+        } else {
+            soundTheme = availableSoundThemes.first(where: { $0.id == settings.soundTheme })
+        }
+        if let selected = availableThemes.first(where: { $0.id == settings.menuTheme }) {
+            theme = selected
+        }
     }
 
     /// Accepts Kando interaction names. Legacy aliases are retained for older native builds.
