@@ -36,12 +36,41 @@ enum ActionExecutor {
 
         case "execute-command":
             guard let command = action.command, !command.isEmpty else { return }
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = ["-lc", resolvePlaceholders(command)]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try process.run()
+            let resolvedCommand = resolvePlaceholders(command)
+            let detached = action.detached ?? true
+            let isolated = action.isolated ?? false
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+                    process.arguments = ["-lc", resolvedCommand]
+                    process.standardOutput = FileHandle.nullDevice
+                    process.standardError = FileHandle.nullDevice
+                    if isolated {
+                        process.environment = [
+                            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+                            "HOME": NSHomeDirectory(),
+                            "LANG": Locale.current.identifier
+                        ]
+                    }
+                    do {
+                        try process.run()
+                        if !detached {
+                            process.waitUntilExit()
+                            guard process.terminationStatus == 0 else {
+                                throw NSError(
+                                    domain: "KandoNative.Command",
+                                    code: Int(process.terminationStatus),
+                                    userInfo: [NSLocalizedDescriptionKey: "Command exited with status \\(process.terminationStatus)."]
+                                )
+                            }
+                        }
+                        continuation.resume()
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
 
         case "set-clipboard":
             NSPasteboard.general.clearContents()
@@ -73,7 +102,8 @@ enum ActionExecutor {
         case "execute-macro":
             for event in action.macro ?? [] {
                 if let delay = event.delay, delay > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(min(delay, 30) * 1_000_000_000))
+                    // Kando macro-event delays are expressed in milliseconds.
+                    try? await Task.sleep(nanoseconds: UInt64(min(delay, 30_000) * 1_000_000))
                 }
                 postMacroEvent(event)
             }
