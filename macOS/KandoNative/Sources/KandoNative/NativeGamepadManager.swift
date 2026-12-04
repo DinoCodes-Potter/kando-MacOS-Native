@@ -62,7 +62,7 @@ final class NativeGamepadManager: ObservableObject {
                 guard pressed else { return }
                 Task { @MainActor in self?.onPrimary?() }
             }
-            gamepad.buttonX?.pressedChangedHandler = { [weak self] _, _, pressed in
+            gamepad.buttonX.pressedChangedHandler = { [weak self] _, _, pressed in
                 guard pressed else { return }
                 Task { @MainActor in self?.onSecondary?() }
             }
