@@ -236,6 +236,48 @@ final class MenuStore: ObservableObject {
         }
     }
 
+    func updateSelectAction(at path: [Int], update: (inout KandoAction) -> Void) {
+        updateItem(at: path) { item in
+            var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
+            var action = workflow.actions.first ?? KandoAction(type: "open-uri")
+            update(&action)
+            if workflow.actions.isEmpty {
+                workflow.actions = [action]
+            } else {
+                workflow.actions[0] = action
+            }
+            item.selectWorkflow = workflow
+        }
+    }
+
+    func setActionMessage(at path: [Int], value: String) {
+        updateSelectAction(at: path) { action in action.message = value }
+    }
+
+    func setActionPort(at path: [Int], value: String) {
+        updateSelectAction(at: path) { action in action.port = Int(value) }
+    }
+
+    func setActionNewline(at path: [Int], value: Bool) {
+        updateSelectAction(at: path) { action in action.appendNewline = value }
+    }
+
+    func setCommandOptions(at path: [Int], detached: Bool? = nil, isolated: Bool? = nil) {
+        updateSelectAction(at: path) { action in
+            if let detached { action.detached = detached }
+            if let isolated { action.isolated = isolated }
+        }
+    }
+
+    func setMacroJSON(at path: [Int], value: String) {
+        guard let data = value.data(using: .utf8),
+              let events = try? JSONDecoder().decode([KandoMacroEvent].self, from: data) else {
+            statusMessage = "Macro must be a JSON array of { type, key, delay? } events."
+            return
+        }
+        updateSelectAction(at: path) { action in action.macro = events }
+    }
+
     func addItem(to path: [Int], submenu: Bool) {
         let item: KandoMenuItem
         if submenu {
