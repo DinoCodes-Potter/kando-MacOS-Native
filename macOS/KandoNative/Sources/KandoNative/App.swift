@@ -59,8 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let existing else { return false }
 
         let requestedURL = CommandLine.arguments.dropFirst().compactMap(URL.init(string:)).first
-        DistributedNotificationCenter.default().post(
-            name: distributedCommandName,
+        DistributedNotificationCenter.default().postNotificationName(
+            distributedCommandName,
             object: nil,
             userInfo: [
                 "action": requestedURL == nil ? "toggle" : "open-url",
