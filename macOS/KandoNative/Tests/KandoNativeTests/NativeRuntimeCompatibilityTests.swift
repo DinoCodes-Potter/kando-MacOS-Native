@@ -36,6 +36,51 @@ final class NativeRuntimeCompatibilityTests: XCTestCase {
         XCTAssertFalse(MacOSAccessibility.matches(condition, context: context))
     }
 
+    func testWorkflowSlotsMirrorKandoItemKinds() {
+        let root = Set(KandoWorkflowSlot.allCases.filter { $0.isAvailable(for: .root) })
+        let button = Set(KandoWorkflowSlot.allCases.filter { $0.isAvailable(for: .button) })
+        let submenu = Set(KandoWorkflowSlot.allCases.filter { $0.isAvailable(for: .submenu) })
+
+        XCTAssertEqual(root, [.activateWorkflow, .scrollUpWorkflow, .scrollDownWorkflow])
+        XCTAssertEqual(button, [.selectWorkflow, .hoverWorkflow, .scrollUpWorkflow, .scrollDownWorkflow])
+        XCTAssertEqual(submenu, [.openWorkflow, .activateWorkflow, .hoverWorkflow, .scrollUpWorkflow, .scrollDownWorkflow])
+    }
+
+    func testAllWorkflowSlotsRoundTripAndPreserveActionOrder() throws {
+        let json = """
+        {
+          "type": "submenu",
+          "name": "Tools",
+          "icon": "folder",
+          "iconTheme": "kando",
+          "openWorkflow": {
+            "quickSelectKey": "o",
+            "actions": [
+              {"type": "delay", "duration": 0.15},
+              {"type": "open-uri", "uri": "https://kando.menu"}
+            ]
+          },
+          "activateWorkflow": {"actions": [{"type": "close-menu"}]},
+          "hoverWorkflow": {"actions": [{"type": "set-clipboard", "text": "hover"}]},
+          "scrollUpWorkflow": {"actions": [{"type": "open-settings"}]},
+          "scrollDownWorkflow": {"actions": [{"type": "close-submenu"}]},
+          "children": []
+        }
+        """
+        let item = try JSONDecoder().decode(KandoMenuItem.self, from: Data(json.utf8))
+        XCTAssertEqual(item.openWorkflow?.quickSelectKey, "o")
+        XCTAssertEqual(item.openWorkflow?.actions.map(\.type), ["delay", "open-uri"])
+        XCTAssertEqual(item.activateWorkflow?.actions.first?.type, "close-menu")
+        XCTAssertEqual(item.hoverWorkflow?.actions.first?.type, "set-clipboard")
+        XCTAssertEqual(item.scrollUpWorkflow?.actions.first?.type, "open-settings")
+        XCTAssertEqual(item.scrollDownWorkflow?.actions.first?.type, "close-submenu")
+
+        let encoded = try JSONEncoder().encode(item)
+        let roundTripped = try JSONDecoder().decode(KandoMenuItem.self, from: encoded)
+        XCTAssertEqual(roundTripped.openWorkflow?.actions.map(\.type), ["delay", "open-uri"])
+        XCTAssertEqual(roundTripped.scrollDownWorkflow?.actions.first?.type, "close-submenu")
+    }
+
     func testAllUpstreamWorkflowActionTypesDecode() throws {
         let json = """
         [
