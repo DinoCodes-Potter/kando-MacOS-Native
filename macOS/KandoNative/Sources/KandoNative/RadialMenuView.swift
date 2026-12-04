@@ -7,6 +7,7 @@ struct RadialMenuView: View {
 
     @State private var path: [Int] = []
     @State private var hoveredID: UUID?
+    @State private var dragStart: CGPoint?
 
     private let innerRadius: CGFloat = 57
     private let outerRadius: CGFloat = 207
@@ -82,16 +83,49 @@ struct RadialMenuView: View {
                     .onTapGesture { activateCenter() }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .local)
+                        .onChanged { value in
+                            if dragStart == nil { dragStart = value.startLocation }
+                            guard let start = dragStart,
+                                  hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
+                                  let index = itemIndex(at: value.location, center: center, count: items.count) else { return }
+                            hoveredID = items[index].id
+                        }
+                        .onEnded { value in
+                            defer { dragStart = nil }
+                            guard let start = dragStart,
+                                  hypot(start.x - center.x, start.y - center.y) < innerRadius * 1.45,
+                                  let index = itemIndex(at: value.location, center: center, count: items.count),
+                                  items.indices.contains(index) else { return }
+                            select(items[index], index: index)
+                        }
+                )
         }
         .frame(width: 440, height: 440)
         .padding(12)
         .onChange(of: store.selectedMenuIndex) { _ in path = [] }
     }
 
+    private func itemIndex(at point: CGPoint, center: CGPoint, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        let dx = point.x - center.x
+        let dy = point.y - center.y
+        let distance = hypot(dx, dy)
+        guard distance >= innerRadius, distance <= outerRadius else { return nil }
+        let degrees = atan2(dy, dx) * 180 / .pi
+        let normalized = (degrees + 90 + 360).truncatingRemainder(dividingBy: 360)
+        return min(count - 1, Int(normalized / (360.0 / Double(count))))
+    }
+
     private func select(_ item: KandoMenuItem, index: Int) {
         if item.type == .submenu {
             path.append(index)
             hoveredID = nil
+            return
+        }
+        if item.selectWorkflow?.actions.contains(where: { $0.type == "close-submenu" }) == true, !path.isEmpty {
+            path.removeLast()
             return
         }
         if ActionExecutor.run(item.selectWorkflow, store: store) { onClose() }
@@ -102,6 +136,10 @@ struct RadialMenuView: View {
             path.removeLast()
             hoveredID = nil
         } else {
+            if activeNode?.activateWorkflow?.actions.contains(where: { $0.type == "close-submenu" }) == true, !path.isEmpty {
+                path.removeLast()
+                return
+            }
             if ActionExecutor.run(activeNode?.activateWorkflow, store: store) { onClose() }
         }
     }
