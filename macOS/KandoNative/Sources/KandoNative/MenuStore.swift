@@ -230,9 +230,15 @@ final class MenuStore: ObservableObject {
 
     func setAction(at path: [Int], type: String, value: String) {
         updateItem(at: path) { item in
-            var action = item.selectWorkflow?.actions.first ?? KandoAction(type: type)
-            action = KandoAction(type: type, value: value)
-            item.selectWorkflow = KandoWorkflow(actions: [action])
+            var workflow = item.selectWorkflow ?? KandoWorkflow(actions: [])
+            if workflow.actions.isEmpty {
+                workflow.actions = [KandoAction(type: type, value: value)]
+            } else if workflow.actions[0].type == type {
+                workflow.actions[0].setPrimaryValue(value)
+            } else {
+                workflow.actions[0] = KandoAction(type: type, value: value)
+            }
+            item.selectWorkflow = workflow
         }
     }
 
