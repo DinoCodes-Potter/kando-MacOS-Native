@@ -40,8 +40,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Build one Carbon registration per unique shortcut. Menus sharing a shortcut are
     /// grouped so a repeated press can cycle between them without registering duplicates.
     private func registerConfiguredShortcuts() {
+        let store = MenuStore.shared
+        guard !store.shortcutsInhibited else {
+            shortcutMenuIndices = []
+            hotKey.unregister()
+            return
+        }
+
         var groups: [String: [Int]] = [:]
-        for (index, menu) in MenuStore.shared.document.menus.enumerated() {
+        for (index, menu) in store.document.menus.enumerated() {
             let shortcut = menu.shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !shortcut.isEmpty else { continue }
             groups[shortcut, default: []].append(index)
@@ -57,7 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let first = shortcutMenuIndices[slot].first else { return }
 
         let store = MenuStore.shared
-        let choices = shortcutMenuIndices[slot]
+        let context = MacOSAccessibility.currentContext()
+        let choices = store.matchingMenuIndexes(in: shortcutMenuIndices[slot], context: context)
+        guard let firstMatch = choices.first else { return }
 
         if menuPanel.isVisible, choices.contains(store.selectedMenuIndex) {
             guard choices.count > 1,
@@ -69,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        store.selectedMenuIndex = first
+        store.selectedMenuIndex = firstMatch
         if !menuPanel.isVisible { menuPanel.show() }
     }
 
