@@ -253,6 +253,18 @@ final class MenuStore: ObservableObject {
     func setActionMessage(at path: [Int], value: String) {
         updateSelectAction(at: path) { action in action.message = value }
     }
+    func setActionAppName(at path: [Int], value: String) {
+        updateSelectAction(at: path) { action in
+            action.appName = value.isEmpty ? nil : value
+        }
+    }
+
+    func setActionWindowName(at path: [Int], value: String) {
+        updateSelectAction(at: path) { action in
+            action.windowName = value.isEmpty ? nil : value
+        }
+    }
+
 
     func setActionPort(at path: [Int], value: String) {
         updateSelectAction(at: path) { action in action.port = Int(value) }
