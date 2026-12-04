@@ -27,7 +27,7 @@ enum ActionExecutor {
     private static func execute(_ action: KandoAction, store: MenuStore) async throws {
         switch action.type {
         case "open-uri":
-            guard let raw = action.uri, let url = URL(string: raw) else { return }
+            guard let raw = action.uri, let url = URL(string: resolvePlaceholders(raw)) else { return }
             NSWorkspace.shared.open(url)
 
         case "open-file":
@@ -38,7 +38,7 @@ enum ActionExecutor {
             guard let command = action.command, !command.isEmpty else { return }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = ["-lc", command]
+            process.arguments = ["-lc", resolvePlaceholders(command)]
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             try process.run()
@@ -92,6 +92,7 @@ enum ActionExecutor {
         case "send-tcp-message":
             guard let host = action.host,
                   let portValue = action.port,
+                  (1...65_535).contains(portValue),
                   let port = NWEndpoint.Port(rawValue: UInt16(portValue)) else { return }
             var payload = action.message ?? ""
             if action.appendNewline == true { payload += "\r\n" }
@@ -100,8 +101,11 @@ enum ActionExecutor {
                 switch state {
                 case .ready:
                     connection.send(content: Data(payload.utf8), completion: .contentProcessed { _ in connection.cancel() })
-                case .failed, .cancelled:
+                case .failed(let error):
+                    Task { @MainActor in store.statusMessage = "TCP action failed: \\(error.localizedDescription)" }
                     connection.cancel()
+                case .cancelled:
+                    break
                 default:
                     break
                 }
@@ -114,6 +118,16 @@ enum ActionExecutor {
         default:
             store.statusMessage = "This action is not implemented yet: \(action.type)"
         }
+    }
+
+    private static func resolvePlaceholders(_ value: String) -> String {
+        let appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        let pointer = NSEvent.mouseLocation
+        return value
+            .replacingOccurrences(of: "{{app_name}}", with: appName)
+            .replacingOccurrences(of: "{{window_name}}", with: "")
+            .replacingOccurrences(of: "{{pointer_x}}", with: String(Int(pointer.x)))
+            .replacingOccurrences(of: "{{pointer_y}}", with: String(Int(pointer.y)))
     }
 
     private static func postHotkey(_ shortcut: String) {
@@ -144,7 +158,8 @@ enum ActionExecutor {
 
     private static func keyCode(for key: String) -> CGKeyCode? {
         let keys: [String: CGKeyCode] = [
-            "space": 49, "return": 36, "enter": 36, "tab": 48, "escape": 53, "delete": 51,
+            "space": 49, "return": 36, "enter": 36, "tab": 48, "escape": 53, "delete": 51, "backspace": 51,
+            "control": 59, "shift": 56, "alt": 58, "option": 58, "command": 55, "meta": 55,
             "left": 123, "right": 124, "down": 125, "up": 126,
             "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
             "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
