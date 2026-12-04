@@ -41,17 +41,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// grouped so a repeated press can cycle between them without registering duplicates.
     private func registerConfiguredShortcuts() {
         let store = MenuStore.shared
-        guard !store.shortcutsInhibited else {
-            shortcutMenuIndices = []
-            hotKey.unregister()
-            return
+        var groups: [String: [Int]] = [:]
+
+        if !store.shortcutsInhibited {
+            for (index, menu) in store.document.menus.enumerated() {
+                let shortcut = menu.shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !shortcut.isEmpty else { continue }
+                groups[shortcut, default: []].append(index)
+            }
         }
 
-        var groups: [String: [Int]] = [:]
-        for (index, menu) in store.document.menus.enumerated() {
-            let shortcut = menu.shortcut.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !shortcut.isEmpty else { continue }
-            groups[shortcut, default: []].append(index)
+        let toggleShortcut = NativeGeneralSettingsStore.shared.settings.toggleShortcutsShortcut
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !toggleShortcut.isEmpty {
+            // A negative index is reserved for the global enable/disable shortcut.
+            groups[toggleShortcut, default: []].insert(-1, at: 0)
         }
 
         let keys = groups.keys.sorted()
@@ -60,22 +64,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleShortcut(slot: Int) {
-        guard shortcutMenuIndices.indices.contains(slot),
-              !shortcutMenuIndices[slot].isEmpty else { return }
-
+        guard shortcutMenuIndices.indices.contains(slot) else { return }
+        let indices = shortcutMenuIndices[slot]
         let store = MenuStore.shared
+
+        // The all-shortcuts switch takes priority over a menu sharing the same binding.
+        if indices.contains(-1) {
+            store.toggleManualShortcutInhibition()
+            return
+        }
+
+        guard !indices.isEmpty else { return }
         let context = MacOSAccessibility.currentContext()
-        let choices = store.matchingMenuIndexes(in: shortcutMenuIndices[slot], context: context)
+        let choices = store.matchingMenuIndexes(in: indices.filter { $0 >= 0 }, context: context)
         guard let firstMatch = choices.first else { return }
 
         if menuPanel.isVisible, choices.contains(store.selectedMenuIndex) {
-            guard choices.count > 1,
-                  let currentPosition = choices.firstIndex(of: store.selectedMenuIndex) else {
+            let behaviour = NativeGeneralSettingsStore.shared.settings.sameShortcutBehavior
+            switch behaviour {
+            case "nothing":
+                return
+            case "close":
                 menuPanel.close()
                 return
+            case "re-open":
+                menuPanel.close()
+                store.selectedMenuIndex = firstMatch
+                menuPanel.show()
+                return
+            case "cycle-from-first", "cycle-from-recent":
+                guard choices.count > 1,
+                      let currentPosition = choices.firstIndex(of: store.selectedMenuIndex) else {
+                    if behaviour == "cycle-from-first" {
+                        store.selectedMenuIndex = firstMatch
+                    } else {
+                        menuPanel.close()
+                    }
+                    return
+                }
+                store.selectedMenuIndex = choices[(currentPosition + 1) % choices.count]
+                return
+            default:
+                return
             }
-            store.selectedMenuIndex = choices[(currentPosition + 1) % choices.count]
-            return
         }
 
         store.selectedMenuIndex = firstMatch
